@@ -26,7 +26,7 @@ async function briefSummary(db, id, b) {
     id, title: b.title, lang: b.lang, active: b.active !== false, removed: !!b.removed,
     speaker: b.speaker || "", client: b.client || "", clientId: b.clientId || "",
     summary: (b.presentation && b.presentation.concept && b.presentation.concept.summary) || b.intro || "",
-    hasPresentation: !!b.presentation, createdAt: b.createdAt, updatedAt: last,
+    hasPresentation: !!b.presentation, script: b.script || null, createdAt: b.createdAt, updatedAt: last,
     sessions: keys.length, answers, status,
   };
 }
@@ -55,6 +55,24 @@ function cleanPresentation(p) {
   };
 }
 
+const SCRIPT_FORMATS = ["skeleton", "word"];
+const SCRIPT_STATUS = ["draft", "review", "ready", "recorded", "published"];
+function cleanScript(x, prev) {
+  if (!x || typeof x !== "object") return null;
+  const url = str(x.url, 500);
+  if (!url) return null;
+  const out = {
+    url,
+    title: str(x.title, 200),
+    format: SCRIPT_FORMATS.includes(x.format) ? x.format : "skeleton",
+    status: SCRIPT_STATUS.includes(x.status) ? x.status : "draft",
+    note: str(x.note, 2000),
+  };
+  const same = prev && ["url", "title", "format", "status", "note"].every((k) => prev[k] === out[k]);
+  out.updatedAt = same && prev.updatedAt ? prev.updatedAt : new Date().toISOString();
+  return out;
+}
+
 async function applyBriefFields(db, b, body) {
   if (typeof body.title === "string") b.title = str(body.title, 140);
   if (typeof body.context === "string") b.context = str(body.context, 30000);
@@ -77,6 +95,7 @@ async function applyBriefFields(db, b, body) {
       b.reference = { url, note: str(body.reference.note, 2000), title: str(body.reference.title, 200) || info.title || "", channel: info.channel || prev.channel || "", thumb: info.thumb || prev.thumb || "" };
     }
   }
+  if (body.script !== undefined) b.script = cleanScript(body.script, b.script);
   if (body.presentation !== undefined) b.presentation = body.presentation ? cleanPresentation(body.presentation) : null;
   b.updatedAt = new Date().toISOString();
   return b;

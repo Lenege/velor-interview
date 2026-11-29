@@ -5,6 +5,9 @@
   var app = document.getElementById("app");
   var key = V.lsGet("velor-admin") || "";
   var state = { briefs: [], clients: [], ai: null, usage: null, showRemoved: false, q: "" };
+  var SFORMAT = { skeleton: "Skeleton", word: "Word-for-word" };
+  var SSTATUS = { draft: ["Draft", ""], review: ["In review", "gold"], ready: ["Ready to record", "green"], recorded: ["Recorded", "green"], published: ["Published", "green"] };
+  function scriptChip(sc) { if (!sc || !sc.url) return null; var s2 = SSTATUS[sc.status] || SSTATUS.draft; return el("span", { class: "chip " + s2[1], text: "Script · " + (SFORMAT[sc.format] || "Skeleton") + " · " + s2[0] }); }
   var STATUS = { waiting: ["Waiting for answers", ""], progress: ["In progress", "gold"], done: ["Completed", "green"], script: ["Script ready", "green"] };
 
   function api(path, opts) {
@@ -124,6 +127,7 @@
     return el("a", { class: "icard" + (b.removed ? " removed" : ""), href: "#/i/" + b.id },
       el("div", { class: "cl", text: b.client || b.speaker || "No client" }),
       el("div", { class: "st" }, el("span", { class: "chip " + st[1], text: b.removed ? "Removed" : !b.active ? "Closed" : st[0] }), b.hasPresentation ? null : el("span", { class: "chip", style: "margin-left:8px", text: "No presentation" })),
+      b.script ? el("div", { class: "st", style: "margin-top:8px" }, scriptChip(b.script)) : null,
       el("h3", { text: b.title }), el("p", { text: b.summary || (b.speaker ? "Interview with " + b.speaker : "") }),
       el("div", { class: "ft" }, icon("chat"), el("span", { text: plural(b.answers, "answer") }), el("span", { class: "sp" }), el("span", { text: V.fmtDate(b.updatedAt || b.createdAt, "en") }), icon("out")));
   }
@@ -139,10 +143,14 @@
     var dl = el("datalist", { id: "clientList" }, state.clients.map(function (c) { return el("option", { value: c.name }); }));
     f.lang = el("select", { class: "in", id: "f_lang" }, el("option", { value: "ru", text: "Русский" }), el("option", { value: "en", text: "English" })); f.lang.value = b.lang || "ru";
     var ref = b.reference || {};
+    var sc = b.script || {};
+    f.scFormat = el("select", { class: "in", id: "f_scFormat" }, Object.keys(SFORMAT).map(function (k) { return el("option", { value: k, text: SFORMAT[k] }); })); f.scFormat.value = sc.format || "skeleton";
+    f.scStatus = el("select", { class: "in", id: "f_scStatus" }, Object.keys(SSTATUS).map(function (k) { return el("option", { value: k, text: SSTATUS[k][0] }); })); f.scStatus.value = sc.status || "draft";
     var msg = el("span", { class: "hint" });
     var save = el("button", { class: "btn gold", type: "button", onclick: async function () {
       var body = { title: f.title.value, speaker: f.speaker.value, client: f.client.value, writtenBy: f.writtenBy.value, lang: f.lang.value,
-        context: f.context.value, intro: f.intro.value, reference: { url: f.refUrl.value, note: f.refNote.value, title: f.refTitle.value } };
+        context: f.context.value, intro: f.intro.value, reference: { url: f.refUrl.value, note: f.refNote.value, title: f.refTitle.value },
+        script: { url: f.scUrl.value, title: f.scTitle.value, format: f.scFormat.value, status: f.scStatus.value, note: f.scNote.value } };
       if (!body.title.trim() || !body.context.trim()) { msg.textContent = "Video title and the brief are required."; return; }
       save.disabled = true; msg.textContent = "Saving…";
       try {
@@ -167,6 +175,14 @@
           el("div", null, lab("refUrl", "YouTube link"), inp("refUrl", ref.url, "https://www.youtube.com/watch?v=…")),
           el("div", null, lab("refTitle", "Title (filled automatically if empty)"), inp("refTitle", ref.title, ""))),
         lab("refNote", "Why this reference"), area("refNote", ref.note, "What we take from it: structure, pacing, the way the hook works…", 3)),
+      el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Script" })),
+        el("div", { class: "grid2" },
+          el("div", null, lab("scUrl", "Google Doc link"), inp("scUrl", sc.url, "https://docs.google.com/document/d/…")),
+          el("div", null, lab("scTitle", "Doc name (optional)"), inp("scTitle", sc.title, "e.g. Каркас V2")),
+          el("div", null, lab("scFormat", "Format"), f.scFormat),
+          el("div", null, lab("scStatus", "Status"), f.scStatus)),
+        lab("scNote", "Note (what is still missing, next step)"), area("scNote", sc.note, "e.g. Waiting for the speaker's numbers for Section 5.", 2),
+        el("div", { class: "hint", text: "Leave the link empty to remove the script from this interview." })),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Brief for the interviewer" })),
         lab("context", "Idea, notes, research, what we already know (private, the client never sees it)"),
         area("context", b.context, "Topic and promise of the video, audience, offer, what must be covered, what to avoid…", 12),
@@ -199,6 +215,7 @@
             el("button", { class: "btn sm", type: "button", onclick: function () { V.copyText(link, "Link copied"); } }, icon("copy"), "Copy"),
             el("a", { class: "btn sm", href: "/" + id + "?preview=1", target: "_blank", rel: "noopener" }, "Preview", icon("out")))),
         el("div", { class: "acts" }, el("a", { class: "btn sm", href: "#/i/" + id + "/edit" }, "Edit details"), toggle, rem)),
+      scriptSect(b),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Pre-interview presentation" })),
         el("p", { class: "muted", style: "margin-top:0", text: "The client reads these slides before the interview starts: the concept, the reference, a first hook draft, CTAs and what we need from them. The interviewer uses them as the agenda." }), presBox),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Responses" }),
@@ -206,6 +223,31 @@
     shell([["Studio", "#/"], ["Interviews", "#/"], [b.title]], content, "i");
     drawPresentation(presBox, b);
     loadSessions(sessBox, b);
+  }
+
+  function scriptSect(b) {
+    var sc = b.script;
+    var body;
+    if (!sc || !sc.url) {
+      body = el("div", { class: "empty", style: "padding:28px" }, el("p", { style: "margin-top:0", text: "No script linked yet." }),
+        el("a", { class: "btn sm", href: "#/i/" + b.id + "/edit" }, icon("plus"), "Link a Google Doc"));
+    } else {
+      var sel = el("select", { class: "in", style: "width:auto;min-width:180px", "aria-label": "Script status" }, Object.keys(SSTATUS).map(function (k) { return el("option", { value: k, text: SSTATUS[k][0] }); }));
+      sel.value = sc.status || "draft";
+      sel.onchange = async function () {
+        try { await post({ op: "update", id: b.id, script: Object.assign({}, sc, { status: sel.value }) }); V.toast("Script status updated"); route(); }
+        catch (e) { V.toast("Could not update: " + e.message); }
+      };
+      body = el("div", null,
+        el("div", { style: "display:flex;gap:10px;flex-wrap:wrap;align-items:center" },
+          el("a", { class: "btn gold sm", href: sc.url, target: "_blank", rel: "noopener" }, "Open script", icon("out")),
+          el("span", { class: "chip", text: SFORMAT[sc.format] || "Skeleton" }), sel,
+          el("a", { class: "btn sm", href: "#/i/" + b.id + "/edit" }, "Change link")),
+        sc.title ? el("p", { class: "muted", style: "margin:14px 0 0", text: sc.title }) : null,
+        sc.note ? el("p", { class: "hint", style: "margin:8px 0 0", text: sc.note }) : null,
+        el("p", { class: "hint", style: "margin:8px 0 0", text: "Updated " + V.fmtDate(sc.updatedAt, "en") }));
+    }
+    return el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Script" })), body);
   }
 
   function emptyPres() { return { concept: {}, vision: {}, hook: {}, midroll: { enabled: false }, endcta: { options: [{}, {}] }, next: { covers: [] } }; }
