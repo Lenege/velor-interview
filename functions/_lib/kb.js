@@ -1,5 +1,5 @@
 // Client knowledge base: answers already given in earlier interviews, reused so nobody is asked twice.
-import { callClaude, callClaudeJSON } from "./claude.js";
+import { callClaude, callClaudeJSON, callClaudeMeta } from "./claude.js";
 import { factsPrompt, handoffPrompt, transcriptText } from "./prompts.js";
 
 export async function clientFacts(db, brief) {
@@ -54,11 +54,13 @@ export async function makeHandoff(env, db, b, s) {
   const brief = await db.getJSON("brief:" + b); const key = `session:${b}:${s}`; const sess = await db.getJSON(key);
   if (!brief || !sess) return null;
   try {
-    sess.handoff = await callClaude(env, {
+    const r = await callClaudeMeta(env, {
       system: "You write precise editorial handoffs for YouTube scriptwriters.",
       messages: [{ role: "user", content: handoffPrompt(brief, transcriptText(sess.messages || [])) }],
-      model: env.CLAUDE_HANDOFF_MODEL || env.CLAUDE_MODEL, maxTokens: 6000,
+      model: env.CLAUDE_HANDOFF_MODEL || env.CLAUDE_MODEL, maxTokens: 16000,
     });
+    sess.handoff = r.text;
+    if (r.stop === "max_tokens") throw new Error("cut_off: the handoff hit the length limit, press Regenerate");
     delete sess.handoffError;
   } catch (e) { sess.handoffError = String(e.message || e); }
   const fresh = (await db.getJSON(key)) || sess; // keep fields written meanwhile (facts)

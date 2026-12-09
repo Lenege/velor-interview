@@ -1,5 +1,7 @@
 // Anthropic Messages API. Records token usage per month in KV ("usage:YYYY-MM").
-export async function callClaude(env, { system, messages, model, maxTokens = 1024 }) {
+export async function callClaude(env, opts) { return (await callClaudeMeta(env, opts)).text; }
+// Same call, plus the stop reason, so long outputs can tell when they were cut by the token limit.
+export async function callClaudeMeta(env, { system, messages, model, maxTokens = 1024 }) {
   if (!env.ANTHROPIC_API_KEY) throw new Error("api_key_missing");
   const useModel = model || env.CLAUDE_MODEL || "claude-sonnet-5-5";
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -10,7 +12,7 @@ export async function callClaude(env, { system, messages, model, maxTokens = 102
   const j = await r.json();
   if (!r.ok) throw new Error((j.error && j.error.message) || "claude_error_" + r.status);
   try { await addUsage(env, j.usage); } catch {}
-  return (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+  return { text: (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim(), stop: j.stop_reason || "" };
 }
 export async function callClaudeJSON(env, opts) {
   const text = await callClaude(env, opts);
