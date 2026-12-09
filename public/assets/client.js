@@ -23,7 +23,7 @@
       draftHook: "Драфт хука", approach: "Подход", option: "Вариант", good: "Что уже ясно", need: "Что нужно от вас", covers: "Интервью охватит",
       tipK: "Совет", tip: "Надиктовывайте, а не печатайте: так быстрее и живее. В поле ответа есть кнопка микрофона. Ещё вариант — встроенная диктовка: дважды Fn на Mac, Win + H на Windows.",
       startNote: "15–20 минут · ответы сохраняются автоматически",
-      preview: "Предпросмотр: в этом режиме интервью не запускается.", progress: "Интервью пройдено", cont: "Продолжить интервью", viewAnswers: "Посмотреть ответы", progressDone: "Интервью завершено", prev: "Назад", next: "Дальше", nSec: function () { return "Внутри"; }
+      preview: "Предпросмотр: в этом режиме интервью не запускается.", progress: "Интервью пройдено", progressK: "Прогресс", planK: "План интервью", answersN: function (n) { var m10 = n % 10, m100 = n % 100; return n + (m10 === 1 && m100 !== 11 ? " ответ" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? " ответа" : " ответов"); }, cont: "Продолжить интервью", viewAnswers: "Посмотреть ответы", progressDone: "Интервью завершено", prev: "Назад", next: "Дальше", nSec: function () { return "Внутри"; }
     },
     en: {
       ai: "Interviewer", you: "Your answer", start: "Start interview", send: "Send", finish: "End interview",
@@ -45,7 +45,7 @@
       draftHook: "Hook draft", approach: "Approach", option: "Option", good: "What we're good on", need: "What we need you for", covers: "The interview covers",
       tipK: "Pro tip", tip: "Dictate, don't type: it's faster and sounds more like you. There's a mic button in the answer box, or use built-in dictation: Fn twice on Mac, Win + H on Windows.",
       startNote: "15–20 minutes · answers save automatically",
-      preview: "Preview: the interview does not start in this mode.", progress: "Interview progress", cont: "Continue interview", viewAnswers: "View my answers", progressDone: "Interview complete", prev: "Back", next: "Next", nSec: function () { return "Inside"; }
+      preview: "Preview: the interview does not start in this mode.", progress: "Interview progress", progressK: "Progress", planK: "Interview plan", answersN: function (n) { return n + (n === 1 ? " answer" : " answers"); }, cont: "Continue interview", viewAnswers: "View my answers", progressDone: "Interview complete", prev: "Back", next: "Next", nSec: function () { return "Inside"; }
     }
   };
 
@@ -66,7 +66,7 @@
     if (opts.finishBtn) acts.append(el("button", { class: "btn sm pill", type: "button", id: "finishBtn", onclick: confirmFinish }, L.finish));
     return el("header", { class: "top" }, V.logo("Interview"), el("div", { class: "title", text: brief ? brief.title : "" }), acts);
   }
-  function page(content, opts) { app.replaceChildren(header(opts), content); window.scrollTo(0, 0); }
+  function page(content, opts) { app.classList.remove("has-rail"); app.replaceChildren(header(opts), content); window.scrollTo(0, 0); }
   function message(text) { page(el("main", { class: "chat" }, el("div", { class: "panel" }, el("p", { text: text })))); }
 
   async function init() {
@@ -222,12 +222,29 @@
   }
 
   /* ---------- chat ---------- */
-  var feed, input, sendBtn, micBtn, composer, retryEl, progEl;
+  var feed, input, sendBtn, micBtn, composer, retryEl, railEl;
+  // Progress ring: one big in the left rail (wide screens), one small in the header (narrow screens).
+  function ringEl(cls) {
+    var w = el("span", { class: "ring " + cls, role: "progressbar", "aria-label": L.progress, "aria-valuemin": "0", "aria-valuemax": "100" });
+    w.innerHTML = '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="tr" cx="18" cy="18" r="15.5"/><circle class="fg" cx="18" cy="18" r="15.5" pathLength="100"/></svg><b></b>';
+    return w;
+  }
   function setProgress(v) {
-    if (!progEl) return; v = Math.max(0, Math.min(100, Math.round(v || 0)));
-    progEl.querySelector("i").style.width = v + "%";
-    progEl.querySelector(".pl").textContent = (v >= 100 ? L.progressDone : L.progress) + " · " + v + "%";
-    progEl.setAttribute("role", "progressbar"); progEl.setAttribute("aria-valuenow", String(v)); progEl.setAttribute("aria-valuemin", "0"); progEl.setAttribute("aria-valuemax", "100");
+    v = Math.max(0, Math.min(100, Math.round(v || 0)));
+    document.querySelectorAll(".ring").forEach(function (r) {
+      r.querySelector(".fg").style.strokeDasharray = v + " 100"; r.querySelector("b").textContent = v + "%";
+      r.setAttribute("aria-valuenow", String(v)); r.classList.toggle("full", v >= 100);
+    });
+    var sub = document.getElementById("railSub");
+    if (sub) { var n = (session.messages || []).filter(function (m) { return m.role === "user"; }).length; sub.textContent = v >= 100 ? L.progressDone : L.answersN(n); }
+  }
+  function buildRail() {
+    var topics = brief.outline && brief.outline.length ? brief.outline.map(function (x) { return x.title; })
+      : (brief.presentation && brief.presentation.next && brief.presentation.next.covers) || [];
+    return el("aside", { class: "rail" },
+      el("div", { class: "rhead" }, ringEl("lg"), el("div", null, el("div", { class: "rk", text: L.progressK }), el("div", { class: "rs", id: "railSub" }))),
+      topics.length ? el("div", { class: "rplan" }, el("div", { class: "rk", text: L.planK }),
+        el("ol", null, topics.map(function (t) { return el("li", { text: t }); }))) : null);
   }
   function showChat() {
     document.onkeydown = null;
@@ -235,8 +252,9 @@
     var main = el("main", { class: "chat" }, feed);
     var done = session.status === "done";
     page(main, { briefBtn: slides.length > 0, finishBtn: !done });
-    progEl = el("div", { class: "progress" }, el("div", { class: "bar" }, el("i")), el("span", { class: "pl" }));
-    app.querySelector(".top").append(progEl); setProgress(done ? 100 : session.progress || 0);
+    railEl = buildRail(); app.append(railEl); app.classList.add("has-rail");
+    app.querySelector(".top .acts").prepend(ringEl("sm"));
+    setProgress(done ? 100 : session.progress || 0);
     (session.messages || []).forEach(function (mm) { addTurn(mm.role, mm.content); });
     if (done) { renderDone(); return; }
     buildComposer();
