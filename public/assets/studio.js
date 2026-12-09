@@ -8,7 +8,7 @@
   var SFORMAT = { skeleton: "Skeleton", word: "Word-for-word" };
   var SSTATUS = { draft: ["Draft", ""], review: ["In review", "gold"], ready: ["Ready to record", "green"], recorded: ["Recorded", "green"], published: ["Published", "green"] };
   function scriptChip(sc) { if (!sc || !sc.url) return null; var s2 = SSTATUS[sc.status] || SSTATUS.draft; return el("span", { class: "chip " + s2[1], text: "Script · " + (SFORMAT[sc.format] || "Skeleton") + " · " + s2[0] }); }
-  var STATUS = { waiting: ["Waiting for answers", ""], progress: ["In progress", "gold"], done: ["Completed", "green"], script: ["Script ready", "green"] };
+  var STATUS = { waiting: ["Waiting for answers", ""], progress: ["In progress", "gold"], done: ["Completed", "green"], script: ["Script ready", "green"], proof: ["Proof needed", "red"] };
 
   function api(path, opts) {
     opts = opts || {}; opts.headers = Object.assign({ "Content-Type": "application/json", "x-admin-key": key }, opts.headers || {});
@@ -105,7 +105,7 @@
       el("div", { class: "stats" },
         stat("Total interviews", live.length),
         stat("In progress", live.filter(function (b) { return b.status === "progress"; }).length),
-        stat("Completed", live.filter(function (b) { return b.status === "done" || b.status === "script"; }).length),
+        stat("Completed", live.filter(function (b) { return b.status === "done" || b.status === "script" || b.status === "proof"; }).length),
         el("div", { class: "stat tipc" }, icon("book"), el("div", null, "One question at a time.", el("br"), "Each question follows the answer. Known answers are never asked twice."))),
       el("div", { class: "usage" },
         el("div", null, el("div", { class: "eyebrow", text: "Claude API · this month (UTC)" }), el("div", { class: "big", id: "usageBig", text: "…" }), el("div", { class: "sub", id: "usageSub", text: "Tokens used by interviews, presentations and handoffs." })),

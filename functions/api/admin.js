@@ -7,21 +7,21 @@ import { clientFacts, ensureClient, extractFacts, makeHandoff, mergeFacts } from
 const answersOf = (sess) => (sess.messages || []).filter((m) => m.role === "user").length;
 
 function sessionStatus(sess) {
-  if (sess.status === "done") return sess.handoff ? "script" : "done";
+  if (sess.status === "done") return sess.handoff ? (/^\s*PROOF:\s*MISSING/i.test(sess.handoff) ? "proof" : "script") : "done";
   return answersOf(sess) ? "progress" : "waiting";
 }
 
 async function briefSummary(db, id, b) {
   const keys = await db.list(`session:${id}:`);
-  let answers = 0, progress = 0, done = 0, script = 0, last = b.updatedAt || b.createdAt || "";
+  let answers = 0, progress = 0, done = 0, script = 0, proof = 0, last = b.updatedAt || b.createdAt || "";
   for (const k of keys) {
     const s = await db.getJSON(k); if (!s) continue;
     answers += answersOf(s);
     const st = sessionStatus(s);
-    if (st === "progress") progress++; if (st === "done" || st === "script") done++; if (st === "script") script++;
+    if (st === "progress") progress++; if (st === "done" || st === "script" || st === "proof") done++; if (st === "script") script++; if (st === "proof") proof++;
     if (String(s.updatedAt || "") > String(last)) last = s.updatedAt;
   }
-  const status = script ? "script" : done ? "done" : progress ? "progress" : "waiting";
+  const status = script ? "script" : proof ? "proof" : done ? "done" : progress ? "progress" : "waiting";
   return {
     id, title: b.title, lang: b.lang, active: b.active !== false, removed: !!b.removed,
     speaker: b.speaker || "", client: b.client || "", clientId: b.clientId || "",
