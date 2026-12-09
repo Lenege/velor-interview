@@ -94,42 +94,43 @@
     slides = [];
     var p = brief.presentation; if (!p) return;
     var hasMid = p.midroll && p.midroll.enabled;
-    var n = 0, num = function () { n++; return (n < 10 ? "0" : "") + n + " — "; };
     var sec = L.sections, tt = L.titles;
+    var stk = function (e) { return el("div", { class: "stk", "aria-hidden": "true", text: e }); };
+    var lab = function (e, t) { return el("div", { class: "lab" }, el("span", { class: "e", "aria-hidden": "true", text: e }), t); };
     var lead = L.coverLead(L.nSec(hasMid ? 6 : 5)).replace("{mid}", hasMid ? (brief.lang === "en" ? ", an optional mid-roll CTA" : ", CTA в середине видео") : "");
     var metaItems = [[L.for, brief.speaker], [L.client, brief.client], [L.by, brief.writtenBy]].filter(function (x) { return x[1]; });
     slides.push(function () {
-      return [el("div", { class: "eyebrow", text: L.kicker }), el("h1", { text: brief.title }),
-        metaItems.length ? el("div", { class: "meta" }, metaItems.map(function (x) { return el("div", null, el("span", { class: "k", text: x[0] }), el("span", { class: "v", text: x[1] })); })) : null,
+      return [stk("\uD83D\uDC4B"), el("div", { class: "eyebrow", text: L.kicker }), el("h1", { text: brief.title }),
+        metaItems.length ? el("div", { class: "metac" }, metaItems.map(function (x) { return el("span", null, el("span", { class: "k", text: x[0] }), el("span", { class: "v", text: x[1] })); })) : null,
         el("p", { class: "lead", text: brief.intro || lead })];
     });
     if (p.concept && (p.concept.summary || p.concept.title)) slides.push(function () {
       var r = brief.reference;
-      return [el("div", { class: "eyebrow", text: num() + sec.concept }), el("h2", { text: p.concept.title || brief.title }),
+      return [stk("\uD83C\uDFAC"), el("div", { class: "eyebrow", text: sec.concept }), el("h2", { text: p.concept.title || brief.title }),
         para(p.concept.summary),
-        p.concept.audience ? el("div", { class: "row2" }, el("div", { class: "k", text: L.audience }), el("div", null, para(p.concept.audience))) : null,
-        r && r.url ? [el("div", { class: "eyebrow", style: "margin-top:44px;color:var(--faint)", text: L.reference }),
+        p.concept.audience ? [lab("\uD83D\uDC65", L.audience), para(p.concept.audience)] : null,
+        r && r.url ? [lab("\uD83D\uDCCE", L.reference),
           el("div", { class: "ref" },
             el("a", { class: "thumb", href: r.url, target: "_blank", rel: "noopener" }, el("img", { src: ytThumb(r), alt: r.title || "Reference video", loading: "lazy" })),
             el("div", null, el("p", { class: "rt", text: r.title || r.url }), r.channel ? el("div", { class: "rc", text: r.channel }) : null,
-              r.note ? [el("div", { class: "eyebrow", style: "color:var(--faint);margin:10px 0 8px;font-size:11px", text: L.whyRef }), el("p", { style: "font-size:17px", text: r.note })] : null))] : null];
+              r.note ? [el("div", { class: "rk", text: L.whyRef }), el("p", { class: "rn", text: r.note })] : null))] : null];
     });
     if (p.vision && p.vision.text) slides.push(function () {
-      return [el("div", { class: "eyebrow", text: num() + sec.vision }), el("h2", { text: tt.vision }), para(p.vision.text),
-        p.vision.feel ? el("div", { class: "row2" }, el("div", { class: "k", text: L.feel }), el("div", null, para(p.vision.feel))) : null];
+      return [stk("\uD83D\uDD2D"), el("h2", { text: tt.vision }), para(p.vision.text),
+        p.vision.feel ? [lab("\uD83C\uDFA8", L.feel), para(p.vision.feel)] : null];
     });
     if (p.hook && (p.hook.draft || p.hook.note)) slides.push(function () {
-      return [el("div", { class: "eyebrow", text: num() + sec.hook }), el("h2", { text: tt.hook }),
+      return [stk("\uD83E\uDE9D"), el("h2", { text: tt.hook }),
         p.hook.note ? el("p", { class: "note", text: p.hook.note }) : null,
         p.hook.draft ? el("div", { class: "box gold" }, el("div", { class: "k", text: L.draftHook }), el("div", { class: "spoken", text: p.hook.draft })) : null];
     });
     if (hasMid) slides.push(function () {
-      return [el("div", { class: "eyebrow", text: num() + sec.midroll }), el("h2", { text: tt.midroll }), para(p.midroll.note),
+      return [stk("\uD83D\uDCE3"), el("h2", { text: tt.midroll }), para(p.midroll.note),
         p.midroll.approach ? el("div", { class: "box" }, el("div", { class: "k", text: L.approach }), el("p", { style: "margin:0", text: p.midroll.approach })) : null,
         p.midroll.confirm ? el("p", { class: "note", text: p.midroll.confirm }) : null];
     });
     if (p.endcta && ((p.endcta.options || []).length || p.endcta.note)) slides.push(function () {
-      return [el("div", { class: "eyebrow", text: num() + sec.endcta }), el("h2", { text: tt.endcta }),
+      return [stk("\uD83D\uDC49"), el("h2", { text: tt.endcta }),
         p.endcta.note ? el("p", { class: "note", text: p.endcta.note }) : null,
         (p.endcta.options || []).map(function (o, i) {
           return el("div", { class: "box" + (i === 0 ? " gold" : "") }, el("div", { class: "k", text: o.label || (L.option + " " + "ABCD"[i]) }), el("div", { class: "spoken", text: o.text }));
@@ -137,12 +138,12 @@
     });
     slides.push(function () {
       var nx = p.next || {};
-      return [el("div", { class: "eyebrow", text: num() + sec.next }), el("h2", { text: tt.next }),
-        nx.good ? [el("div", { class: "eyebrow", style: "color:var(--faint);margin-top:10px", text: L.good }), para(nx.good)] : null,
-        nx.need ? [el("div", { class: "eyebrow", style: "color:var(--faint);margin-top:34px", text: L.need }), para(nx.need)] : null,
-        (nx.covers || []).length ? [el("div", { class: "eyebrow", style: "color:var(--faint);margin-top:34px", text: L.covers }),
-          el("ul", { class: "covers" }, nx.covers.map(function (c) { return el("li", { text: c }); }))] : null,
-        el("div", { class: "tip" }, el("div", { class: "k", text: L.tipK }), el("p", { text: L.tip })),
+      return [stk("\uD83D\uDE80"), el("h2", { text: tt.next }),
+        nx.good ? [lab("\u2705", L.good), para(nx.good)] : null,
+        nx.need ? [lab("\uD83E\uDDE9", L.need), para(nx.need)] : null,
+        (nx.covers || []).length ? [lab("\uD83D\uDDC2\uFE0F", L.covers),
+          el("ol", { class: "covers" }, nx.covers.map(function (c) { return el("li", { text: c }); }))] : null,
+        el("div", { class: "tip" }, el("div", { class: "e", "aria-hidden": "true", text: "\uD83D\uDCA1" }), el("div", null, el("div", { class: "k", text: L.tipK }), el("p", { text: L.tip }))),
         el("div", { class: "startbar" },
           el("button", { class: "btn gold", type: "button", onclick: startFromDeck }, session.status === "done" ? L.viewAnswers : (session.messages || []).length ? L.cont : L.start, icon("arrow")),
           el("span", { class: "muted", text: preview ? L.preview : L.startNote }))];
@@ -158,9 +159,10 @@
     slideIdx = Math.min(V.lsGet("velor-slide-" + briefId) || 0, slides.length - 1);
     var stage = el("div", { class: "slide" });
     var count = el("div", { class: "count" });
-    var prev = el("button", { class: "navbtn prev", type: "button", "aria-label": L.prev, onclick: function () { go(-1); } }, icon("left"));
-    var next = el("button", { class: "navbtn next", type: "button", "aria-label": L.next, onclick: function () { go(1); } }, icon("right"));
-    var deck = el("main", { class: "deck" }, count, stage);
+    var prev = el("button", { class: "pg", type: "button", "aria-label": L.prev, onclick: function () { go(-1); } }, icon("left"));
+    var next = el("button", { class: "pg", type: "button", "aria-label": L.next, onclick: function () { go(1); } }, icon("right"));
+    var pager = el("div", { class: "pager" }, prev, count, next);
+    var deck = el("main", { class: "deck" }, stage);
     function draw() {
       stage.replaceChildren.apply(stage, [].concat(slides[slideIdx]()).flat(3).filter(Boolean));
       stage.style.animation = "none"; void stage.offsetWidth; stage.style.animation = "";
@@ -174,7 +176,7 @@
       if (!document.body.contains(deck) || /INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) return;
       if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1);
     };
-    page(el("div", null, deck, prev, next));
+    page(el("div", null, deck, pager));
     draw();
   }
   function pad(n) { return (n < 10 ? "0" : "") + n; }

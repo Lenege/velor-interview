@@ -64,7 +64,7 @@
     var lb = el("button", { type: "button", "aria-label": labels.light }, icon("sun"), el("span", { text: labels.light }));
     var db = el("button", { type: "button", "aria-label": labels.dark }, icon("moon"), el("span", { text: labels.dark }));
     function sync() { var d = root.getAttribute("data-theme") !== "light"; db.classList.toggle("on", d); lb.classList.toggle("on", !d); }
-    function set(t) { root.setAttribute("data-theme", t); try { localStorage.setItem("velor-theme", t); } catch (e) {} sync(); }
+    function set(t) { root.setAttribute("data-theme", t); try { localStorage.setItem("velor-theme2", t); } catch (e) {} sync(); }
     lb.onclick = function () { set("light"); }; db.onclick = function () { set("dark"); };
     sync(); return el("div", { class: "seg" }, lb, db);
   }
