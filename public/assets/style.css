@@ -470,3 +470,6 @@ ol.covers li{break-inside:avoid}
 @media (max-width:640px){ol.covers{columns:1}}
 .box + p,.box + .note{margin-top:20px}
 .box > p{font-size:21px;line-height:1.45;color:var(--text)}
+.toc{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+.toc button{padding:15px 16px}
+.toc .t{font-size:15.5px}
