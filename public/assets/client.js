@@ -54,7 +54,7 @@
   var briefId = m ? m[1] : (/^[a-z0-9-]{2,64}$/.test(hashId) ? hashId : "");
   var preview = /[?&]preview=1/.test(location.search);
   var L = T.ru, brief = null, sid = "", session = { messages: [], status: "new" }, busy = false;
-  var slides = [], slideIdx = 0;
+  var slides = [], slideIdx = 0, deckJump = null;
 
   function header(opts) {
     opts = opts || {};
@@ -97,50 +97,55 @@
     var sec = L.sections, tt = L.titles;
     var stk = function (e) { return el("div", { class: "stk", "aria-hidden": "true", text: e }); };
     var lab = function (e, t) { return el("div", { class: "lab" }, el("span", { class: "e", "aria-hidden": "true", text: e }), t); };
+    var fcard = function (e, t, body) { return el("div", { class: "fcard" }, el("div", { class: "fh" }, el("span", { class: "e", "aria-hidden": "true", text: e }), t), sents(body).map(function (x) { return el("p", { text: x }); })); };
+    var toc = [], add = function (e, label, fn) { toc.push({ e: e, label: label, i: slides.length }); slides.push(fn); };
     var lead = L.coverLead(L.nSec(hasMid ? 6 : 5)).replace("{mid}", hasMid ? (brief.lang === "en" ? ", an optional mid-roll CTA" : ", CTA в середине видео") : "");
     var metaItems = [[L.for, brief.speaker], [L.client, brief.client], [L.by, brief.writtenBy]].filter(function (x) { return x[1]; });
     slides.push(function () {
       return [stk("\uD83D\uDC4B"), el("div", { class: "eyebrow", text: L.kicker }), el("h1", { text: brief.title }),
         metaItems.length ? el("div", { class: "metac" }, metaItems.map(function (x) { return el("span", null, el("span", { class: "k", text: x[0] }), el("span", { class: "v", text: x[1] })); })) : null,
-        el("p", { class: "lead", text: brief.intro || lead })];
+        el("p", { class: "lead", text: brief.intro || lead }),
+        el("div", { class: "toc" }, toc.map(function (x, n) {
+          return el("button", { type: "button", onclick: function () { if (deckJump) deckJump(x.i); } },
+            el("span", { class: "e", "aria-hidden": "true", text: x.e }), el("span", { class: "n", text: pad(n + 1) }), el("span", { class: "t", text: x.label }));
+        }))];
     });
-    if (p.concept && (p.concept.summary || p.concept.title)) slides.push(function () {
+    if (p.concept && (p.concept.summary || p.concept.title)) add("\uD83C\uDFAC", tt.concept || sec.concept, function () {
       var r = brief.reference;
       return [stk("\uD83C\uDFAC"), el("div", { class: "eyebrow", text: sec.concept }), el("h2", { text: p.concept.title || brief.title }),
-        para(p.concept.summary),
-        p.concept.audience ? [lab("\uD83D\uDC65", L.audience), para(p.concept.audience)] : null,
+        rich(p.concept.summary),
+        p.concept.audience ? el("div", { class: "fgrid" }, fcard("\uD83D\uDC65", L.audience, p.concept.audience)) : null,
         r && r.url ? [lab("\uD83D\uDCCE", L.reference),
           el("div", { class: "ref" },
             el("a", { class: "thumb", href: r.url, target: "_blank", rel: "noopener" }, el("img", { src: ytThumb(r), alt: r.title || "Reference video", loading: "lazy" })),
             el("div", null, el("p", { class: "rt", text: r.title || r.url }), r.channel ? el("div", { class: "rc", text: r.channel }) : null,
               r.note ? [el("div", { class: "rk", text: L.whyRef }), el("p", { class: "rn", text: r.note })] : null))] : null];
     });
-    if (p.vision && p.vision.text) slides.push(function () {
-      return [stk("\uD83D\uDD2D"), el("h2", { text: tt.vision }), para(p.vision.text),
-        p.vision.feel ? [lab("\uD83C\uDFA8", L.feel), para(p.vision.feel)] : null];
+    if (p.vision && p.vision.text) add("\uD83D\uDD2D", tt.vision, function () {
+      return [stk("\uD83D\uDD2D"), el("h2", { text: tt.vision }), rich(p.vision.text),
+        p.vision.feel ? el("div", { class: "fgrid" }, fcard("\uD83C\uDFA8", L.feel, p.vision.feel)) : null];
     });
-    if (p.hook && (p.hook.draft || p.hook.note)) slides.push(function () {
+    if (p.hook && (p.hook.draft || p.hook.note)) add("\uD83E\uDE9D", tt.hook, function () {
       return [stk("\uD83E\uDE9D"), el("h2", { text: tt.hook }),
         p.hook.note ? el("p", { class: "note", text: p.hook.note }) : null,
-        p.hook.draft ? el("div", { class: "box gold" }, el("div", { class: "k", text: L.draftHook }), el("div", { class: "spoken", text: p.hook.draft })) : null];
+        p.hook.draft ? el("div", { class: "box gold" }, el("div", { class: "k", text: L.draftHook }), spoken(p.hook.draft)) : null];
     });
-    if (hasMid) slides.push(function () {
+    if (hasMid) add("\uD83D\uDCE3", tt.midroll, function () {
       return [stk("\uD83D\uDCE3"), el("h2", { text: tt.midroll }), para(p.midroll.note),
         p.midroll.approach ? el("div", { class: "box" }, el("div", { class: "k", text: L.approach }), el("p", { style: "margin:0", text: p.midroll.approach })) : null,
         p.midroll.confirm ? el("p", { class: "note", text: p.midroll.confirm }) : null];
     });
-    if (p.endcta && ((p.endcta.options || []).length || p.endcta.note)) slides.push(function () {
+    if (p.endcta && ((p.endcta.options || []).length || p.endcta.note)) add("\uD83D\uDC49", tt.endcta, function () {
       return [stk("\uD83D\uDC49"), el("h2", { text: tt.endcta }),
         p.endcta.note ? el("p", { class: "note", text: p.endcta.note }) : null,
         (p.endcta.options || []).map(function (o, i) {
-          return el("div", { class: "box" + (i === 0 ? " gold" : "") }, el("div", { class: "k", text: o.label || (L.option + " " + "ABCD"[i]) }), el("div", { class: "spoken", text: o.text }));
+          return el("div", { class: "box" + (i === 0 ? " gold" : "") }, el("div", { class: "k", text: o.label || (L.option + " " + "ABCD"[i]) }), spoken(o.text));
         })];
     });
-    slides.push(function () {
+    add("\uD83D\uDE80", tt.next, function () {
       var nx = p.next || {};
       return [stk("\uD83D\uDE80"), el("h2", { text: tt.next }),
-        nx.good ? [lab("\u2705", L.good), para(nx.good)] : null,
-        nx.need ? [lab("\uD83E\uDDE9", L.need), para(nx.need)] : null,
+        nx.good || nx.need ? el("div", { class: "fgrid" }, nx.good ? fcard("\u2705", L.good, nx.good) : null, nx.need ? fcard("\uD83E\uDDE9", L.need, nx.need) : null) : null,
         (nx.covers || []).length ? [lab("\uD83D\uDDC2\uFE0F", L.covers),
           el("ol", { class: "covers" }, nx.covers.map(function (c) { return el("li", { text: c }); }))] : null,
         el("div", { class: "tip" }, el("div", { class: "e", "aria-hidden": "true", text: "\uD83D\uDCA1" }), el("div", null, el("div", { class: "k", text: L.tipK }), el("p", { text: L.tip }))),
@@ -150,6 +155,18 @@
     });
   }
   function para(t) { return t ? String(t).split(/\n{2,}/).map(function (x) { return el("p", { text: x }); }) : null; }
+  function sents(t) {
+    var out = [];
+    String(t || "").split(/\n+/).forEach(function (par) {
+      par.replace(/([.!?\u2026])\s+(?=[A-Z\u0410-\u042F\u0401\[\u00AB"\u201C(])/g, "$1\u0001").split("\u0001").forEach(function (x) { x = x.trim(); if (x) out.push(x); });
+    });
+    return out;
+  }
+  function rich(t) {
+    var a = sents(t); if (!a.length) return null;
+    return [el("p", { class: "big", text: a[0] }), a.length > 1 ? el("ul", { class: "pts" }, a.slice(1).map(function (x) { return el("li", { text: x }); })) : null];
+  }
+  function spoken(t) { return el("div", { class: "spoken" }, String(t || "").split(/\n+/).filter(Boolean).map(function (x) { return el("p", { text: x }); })); }
   function ytThumb(r) {
     var mm = String(r.url).match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
     return mm ? "https://i.ytimg.com/vi/" + mm[1] + "/hqdefault.jpg" : (r.thumb || "/favicon.png");
@@ -172,6 +189,7 @@
       V.lsSet("velor-slide-" + briefId, slideIdx); window.scrollTo({ top: 0 });
     }
     function go(d) { var i = slideIdx + d; if (i < 0 || i >= slides.length) return; slideIdx = i; draw(); }
+    deckJump = function (i) { if (i >= 0 && i < slides.length) { slideIdx = i; draw(); } };
     document.onkeydown = function (e) {
       if (!document.body.contains(deck) || /INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) return;
       if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1);
