@@ -10,5 +10,7 @@ export async function onRequestGet({ request, env }) {
     id, title: b.title, lang: b.lang, intro: b.intro || "", active: b.active !== false,
     speaker: b.speaker || "", client: b.client || "", writtenBy: b.writtenBy || "",
     reference: b.reference || null, presentation: b.presentation || null,
+    // Section titles and points only: the interviewer's questions stay private.
+    outline: Array.isArray(b.outline) ? b.outline.map((x) => ({ title: x.title, points: x.points || [] })) : null,
   });
 }

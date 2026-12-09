@@ -17,12 +17,13 @@
       kicker: "Бриф перед интервью", for: "Для", client: "Клиент", by: "Подготовил",
       coverLead: function (n) { return "Короткое чтение перед интервью. " + n + ": что это за видео, видение, первый драфт хука" + "{mid}" + ", финальный CTA и что нам нужно от вас. Последний раздел запускает интервью на 15–20 минут."; },
       sections: { concept: "Концепция видео", vision: "Видение", hook: "Хук · первый драфт", midroll: "CTA в середине · опционально", endcta: "Финальный CTA", next: "Что дальше" },
-      titles: { vision: "Видение", hook: "Хук", midroll: "CTA в середине", endcta: "Финальный CTA", next: "Что дальше" },
+      planNote: "Секции видео и главные мысли в каждой. В интервью идём по ним по порядку.",
+      titles: { plan: "План видео", vision: "Видение", hook: "Хук", midroll: "CTA в середине", endcta: "Финальный CTA", next: "Что дальше" },
       audience: "Для кого", reference: "Референс", whyRef: "Почему этот референс", feel: "Ощущение",
       draftHook: "Драфт хука", approach: "Подход", option: "Вариант", good: "Что уже ясно", need: "Что нужно от вас", covers: "Интервью охватит",
       tipK: "Совет", tip: "Надиктовывайте, а не печатайте: так быстрее и живее. В поле ответа есть кнопка микрофона. Ещё вариант — встроенная диктовка: дважды Fn на Mac, Win + H на Windows.",
       startNote: "15–20 минут · ответы сохраняются автоматически",
-      preview: "Предпросмотр: в этом режиме интервью не запускается.", progress: "Интервью пройдено", cont: "Продолжить интервью", viewAnswers: "Посмотреть ответы", progressDone: "Интервью завершено", prev: "Назад", next: "Дальше", nSec: function (n) { return n === 5 ? "Пять разделов" : "Шесть разделов"; }
+      preview: "Предпросмотр: в этом режиме интервью не запускается.", progress: "Интервью пройдено", cont: "Продолжить интервью", viewAnswers: "Посмотреть ответы", progressDone: "Интервью завершено", prev: "Назад", next: "Дальше", nSec: function () { return "Внутри"; }
     },
     en: {
       ai: "Interviewer", you: "Your answer", start: "Start interview", send: "Send", finish: "End interview",
@@ -38,12 +39,13 @@
       kicker: "Research brief", for: "For", client: "Client", by: "Written by",
       coverLead: function (n) { return "A short read before your interview. " + n + ": what the video is, the vision for it, a first draft of the hook" + "{mid}" + ", the end-CTA, and what we still need from you. The final section kicks you into a 15–20 minute interview."; },
       sections: { concept: "Video concept", vision: "Vision", hook: "The hook · first draft", midroll: "Mid-roll CTA · optional", endcta: "The end-CTA", next: "What's next" },
-      titles: { vision: "Vision", hook: "The hook", midroll: "The mid-roll", endcta: "The end-CTA", next: "What's next" },
+      planNote: "The sections of the video and the main points in each one. The interview goes through them in order.",
+      titles: { plan: "Video plan", vision: "Vision", hook: "The hook", midroll: "The mid-roll", endcta: "The end-CTA", next: "What's next" },
       audience: "For", reference: "Reference", whyRef: "Why this reference", feel: "Feel",
       draftHook: "Hook draft", approach: "Approach", option: "Option", good: "What we're good on", need: "What we need you for", covers: "The interview covers",
       tipK: "Pro tip", tip: "Dictate, don't type: it's faster and sounds more like you. There's a mic button in the answer box, or use built-in dictation: Fn twice on Mac, Win + H on Windows.",
       startNote: "15–20 minutes · answers save automatically",
-      preview: "Preview: the interview does not start in this mode.", progress: "Interview progress", cont: "Continue interview", viewAnswers: "View my answers", progressDone: "Interview complete", prev: "Back", next: "Next", nSec: function (n) { return n === 5 ? "Five sections" : "Six sections"; }
+      preview: "Preview: the interview does not start in this mode.", progress: "Interview progress", cont: "Continue interview", viewAnswers: "View my answers", progressDone: "Interview complete", prev: "Back", next: "Next", nSec: function () { return "Inside"; }
     }
   };
 
@@ -124,6 +126,13 @@
     if (p.vision && p.vision.text) add("\uD83D\uDD2D", tt.vision, function () {
       return [stk("\uD83D\uDD2D"), el("h2", { text: tt.vision }), rich(p.vision.text),
         p.vision.feel ? el("div", { class: "fgrid" }, fcard("\uD83C\uDFA8", L.feel, p.vision.feel)) : null];
+    });
+    if (brief.outline && brief.outline.length) add("\uD83E\uDDED", tt.plan, function () {
+      return [stk("\uD83E\uDDED"), el("h2", { text: tt.plan }), el("p", { class: "note", text: L.planNote }),
+        el("ol", { class: "plan" }, brief.outline.map(function (x) {
+          return el("li", null, el("div", null, el("div", { class: "pt", text: x.title }),
+            (x.points || []).length ? el("ul", { class: "pts" }, x.points.map(function (t) { return el("li", { text: t }); })) : null));
+        }))];
     });
     if (p.hook && (p.hook.draft || p.hook.note)) add("\uD83E\uDE9D", tt.hook, function () {
       return [stk("\uD83E\uDE9D"), el("h2", { text: tt.hook }),

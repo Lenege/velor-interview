@@ -1,7 +1,8 @@
 import { store } from "../_lib/store.js";
 import { json, readBody, isAdmin, validId, validSid, slugify, str } from "../_lib/util.js";
-import { transcriptText, presentationPrompt } from "../_lib/prompts.js";
-import { callClaudeJSON, checkKey } from "../_lib/claude.js";
+import { transcriptText, presentationPrompt, planPrompt, systemPrompt, START_LINE } from "../_lib/prompts.js";
+import { callClaude, callClaudeJSON, checkKey } from "../_lib/claude.js";
+import { splitProgress } from "./chat.js";
 import { clientFacts, ensureClient, extractFacts, makeHandoff, mergeFacts } from "../_lib/kb.js";
 
 const answersOf = (sess) => (sess.messages || []).filter((m) => m.role === "user").length;
@@ -26,7 +27,7 @@ async function briefSummary(db, id, b) {
     id, title: b.title, lang: b.lang, active: b.active !== false, removed: !!b.removed,
     speaker: b.speaker || "", client: b.client || "", clientId: b.clientId || "",
     summary: (b.presentation && b.presentation.concept && b.presentation.concept.summary) || b.intro || "",
-    hasPresentation: !!b.presentation, script: b.script || null, createdAt: b.createdAt, updatedAt: last,
+    hasPresentation: !!b.presentation, sections: Array.isArray(b.outline) ? b.outline.length : 0, script: b.script || null, createdAt: b.createdAt, updatedAt: last,
     sessions: keys.length, answers, status,
   };
 }
@@ -52,6 +53,26 @@ function cleanPresentation(p) {
     midroll: { enabled: m.enabled !== false && !!(t(m.approach) || t(m.note)), note: t(m.note), approach: t(m.approach), confirm: t(m.confirm) },
     endcta: { note: t(e.note), options: (Array.isArray(e.options) ? e.options : []).slice(0, 4).map((x) => ({ label: t(o(x).label, 200), text: t(o(x).text) })).filter((x) => x.label || x.text) },
     next: { good: t(n.good), need: t(n.need), covers: (Array.isArray(n.covers) ? n.covers : []).map((x) => t(x, 400)).filter(Boolean).slice(0, 10) },
+  };
+}
+
+// Section outline: [{ title, points[], questions[] }]. Filled by "Fill everything" or edited by hand.
+function cleanOutline(x) {
+  const list = (v, n, max) => (Array.isArray(v) ? v : []).map((t) => str(typeof t === "string" ? t : "", max)).filter(Boolean).slice(0, n);
+  const out = (Array.isArray(x) ? x : []).map((sec) => {
+    const o = sec && typeof sec === "object" ? sec : {};
+    return { title: str(o.title, 140), points: list(o.points, 12, 400), questions: list(o.questions, 10, 500) };
+  }).filter((sec) => sec.title && (sec.points.length || sec.questions.length)).slice(0, 14);
+  return out.length ? out : null;
+}
+function cleanPlan(x, prev) {
+  if (!x || typeof x !== "object") return null;
+  const text = str(x.text, 12000);
+  if (!text) return null;
+  return {
+    text, format: x.format === "word" ? "word" : "skeleton",
+    summary: typeof x.summary === "string" ? str(x.summary, 2000) : (prev && prev.text === text && prev.summary) || "",
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -96,6 +117,9 @@ async function applyBriefFields(db, b, body) {
     }
   }
   if (body.script !== undefined) b.script = cleanScript(body.script, b.script);
+  if (body.plan !== undefined) b.plan = cleanPlan(body.plan, b.plan);
+  if (body.outline !== undefined) b.outline = cleanOutline(body.outline);
+  if (!b.context && b.plan) b.context = b.plan.text; // a short plan is enough to create an interview
   if (body.presentation !== undefined) b.presentation = body.presentation ? cleanPresentation(body.presentation) : null;
   b.updatedAt = new Date().toISOString();
   return b;
@@ -155,7 +179,7 @@ export async function onRequest({ request, env }) {
     if (request.method === "POST") {
       const body = await readBody(request);
       if (body.op === "create") {
-        if (!str(body.title, 140) || !str(body.context, 30000)) return json(400, { error: "missing_fields" });
+        if (!str(body.title, 140) || !(str(body.context, 30000) || (body.plan && str(body.plan.text, 12000)))) return json(400, { error: "missing_fields" });
         let id = slugify(body.id || body.title);
         if (await db.getJSON("brief:" + id)) id = id.slice(0, 33) + "-" + Math.random().toString(36).slice(2, 6);
         const b = await applyBriefFields(db, { lang: "ru", active: true, createdAt: new Date().toISOString(), writtenBy: "Velor Media" }, body);
@@ -183,6 +207,47 @@ export async function onRequest({ request, env }) {
           messages: [{ role: "user", content: presentationPrompt(b, facts) }], maxTokens: 3500,
         });
         return json(200, { presentation: cleanPresentation(draft) });
+      }
+      if (body.op === "autofill") {
+        // "Fill everything": the short video plan becomes the section outline, the interview questions and the presentation.
+        // With dry:true nothing is saved and the result is only returned.
+        const id = String(body.id || ""); if (!validId(id)) return json(400, { error: "bad_id" });
+        const b = await db.getJSON("brief:" + id); if (!b) return json(404, { error: "not_found" });
+        const plan = cleanPlan({ text: body.text, format: body.format });
+        if (!plan) return json(400, { error: "missing_text" });
+        const facts = await clientFacts(db, b);
+        const draft = await callClaudeJSON(env, {
+          system: "You turn a short video description into an interview plan. Output JSON only.",
+          messages: [{ role: "user", content: planPrompt(b, plan.text, facts, plan.format) }], maxTokens: 7000,
+        });
+        const outline = cleanOutline(draft && draft.sections);
+        if (!outline) return json(502, { error: "empty_outline" });
+        const presentation = cleanPresentation(draft.presentation);
+        if (presentation && !presentation.next.covers.length) presentation.next.covers = outline.map((x) => x.title).slice(0, 10);
+        plan.summary = str(draft.summary, 2000);
+        if (body.dry) return json(200, { plan, outline, presentation });
+        b.plan = plan; b.outline = outline;
+        if (presentation && body.presentation !== false) b.presentation = presentation;
+        if (!b.context) b.context = plan.text;
+        b.updatedAt = new Date().toISOString();
+        await db.setJSON("brief:" + id, b);
+        return json(200, { ok: true, brief: { id, ...b } });
+      }
+      if (body.op === "ask") {
+        // Preview what the interviewer would say next. No session is created and nothing is saved.
+        const id = String(body.id || ""); if (!validId(id)) return json(400, { error: "bad_id" });
+        const b = await db.getJSON("brief:" + id); if (!b) return json(404, { error: "not_found" });
+        const tmp = { ...b };
+        if (body.plan !== undefined) tmp.plan = cleanPlan(body.plan);
+        if (body.outline !== undefined) tmp.outline = cleanOutline(body.outline);
+        if (body.presentation !== undefined) tmp.presentation = body.presentation ? cleanPresentation(body.presentation) : null;
+        const msgs = (Array.isArray(body.messages) ? body.messages : []).slice(0, 60)
+          .map((m) => ({ role: m && m.role === "assistant" ? "assistant" : "user", content: str(m && m.content, 8000) })).filter((m) => m.content);
+        const reply = await callClaude(env, {
+          system: systemPrompt(tmp, await clientFacts(db, b)),
+          messages: [{ role: "user", content: START_LINE }, ...msgs], maxTokens: 700,
+        });
+        return json(200, splitProgress(reply));
       }
       if (body.op === "handoff") {
         const sess = await makeHandoff(env, db, String(body.b || ""), String(body.s || ""));

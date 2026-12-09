@@ -57,7 +57,7 @@ export async function makeHandoff(env, db, b, s) {
     sess.handoff = await callClaude(env, {
       system: "You write precise editorial handoffs for YouTube scriptwriters.",
       messages: [{ role: "user", content: handoffPrompt(brief, transcriptText(sess.messages || [])) }],
-      model: env.CLAUDE_HANDOFF_MODEL || env.CLAUDE_MODEL, maxTokens: 4000,
+      model: env.CLAUDE_HANDOFF_MODEL || env.CLAUDE_MODEL, maxTokens: 6000,
     });
     delete sess.handoffError;
   } catch (e) { sess.handoffError = String(e.message || e); }

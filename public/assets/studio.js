@@ -126,7 +126,7 @@
     var st = STATUS[b.status] || STATUS.waiting;
     return el("a", { class: "icard" + (b.removed ? " removed" : ""), href: "#/i/" + b.id },
       el("div", { class: "cl", text: b.client || b.speaker || "No client" }),
-      el("div", { class: "st" }, el("span", { class: "chip " + st[1], text: b.removed ? "Removed" : !b.active ? "Closed" : st[0] }), b.hasPresentation ? null : el("span", { class: "chip", style: "margin-left:8px", text: "No presentation" })),
+      el("div", { class: "st" }, el("span", { class: "chip " + st[1], text: b.removed ? "Removed" : !b.active ? "Closed" : st[0] }), b.hasPresentation ? null : el("span", { class: "chip", style: "margin-left:8px", text: "No presentation" }), b.sections ? el("span", { class: "chip", style: "margin-left:8px", text: plural(b.sections, "section") }) : null),
       b.script ? el("div", { class: "st", style: "margin-top:8px" }, scriptChip(b.script)) : null,
       el("h3", { text: b.title }), el("p", { text: b.summary || (b.speaker ? "Interview with " + b.speaker : "") }),
       el("div", { class: "ft" }, icon("chat"), el("span", { text: plural(b.answers, "answer") }), el("span", { class: "sp" }), el("span", { text: V.fmtDate(b.updatedAt || b.createdAt, "en") }), icon("out")));
@@ -147,20 +147,41 @@
     f.scFormat = el("select", { class: "in", id: "f_scFormat" }, Object.keys(SFORMAT).map(function (k) { return el("option", { value: k, text: SFORMAT[k] }); })); f.scFormat.value = sc.format || "skeleton";
     f.scStatus = el("select", { class: "in", id: "f_scStatus" }, Object.keys(SSTATUS).map(function (k) { return el("option", { value: k, text: SSTATUS[k][0] }); })); f.scStatus.value = sc.status || "draft";
     var msg = el("span", { class: "hint" });
-    var save = el("button", { class: "btn gold", type: "button", onclick: async function () {
+    f.planFmt = formatSelect(sc.format);
+    var doSave = async function (fillAfter) {
       var body = { title: f.title.value, speaker: f.speaker.value, client: f.client.value, writtenBy: f.writtenBy.value, lang: f.lang.value,
         context: f.context.value, intro: f.intro.value, reference: { url: f.refUrl.value, note: f.refNote.value, title: f.refTitle.value },
         script: { url: f.scUrl.value, title: f.scTitle.value, format: f.scFormat.value, status: f.scStatus.value, note: f.scNote.value } };
-      if (!body.title.trim() || !body.context.trim()) { msg.textContent = "Video title and the brief are required."; return; }
-      save.disabled = true; msg.textContent = "Saving…";
+      var planText = f.plan ? f.plan.value.trim() : "";
+      if (planText) body.plan = { text: planText, format: f.planFmt.value };
+      if (!body.title.trim() || !(body.context.trim() || planText)) { msg.textContent = id ? "Video title and the brief are required." : "Add a video title and describe the video in the plan."; return; }
+      if (fillAfter && !planText) { msg.textContent = "Describe the video in the plan first."; return; }
+      save.disabled = true; if (saveFill) saveFill.disabled = true; msg.textContent = "Saving…";
       try {
         if (id) { await post(Object.assign({ op: "update", id: id }, body)); location.hash = "#/i/" + id; }
-        else { if (f.slug.value.trim()) body.id = f.slug.value.trim(); var r = await post(Object.assign({ op: "create" }, body)); location.hash = "#/i/" + r.id; }
-      } catch (e) { msg.textContent = "Could not save: " + e.message; save.disabled = false; }
-    } }, id ? "Save changes" : "Create interview");
+        else {
+          if (f.slug.value.trim()) body.id = f.slug.value.trim();
+          var r = await post(Object.assign({ op: "create" }, body));
+          if (fillAfter) {
+            msg.textContent = "Created. Filling sections, questions and presentation… (about a minute)";
+            try { await post({ op: "autofill", id: r.id, text: planText, format: f.planFmt.value }); }
+            catch (e2) { V.toast("Created, but could not fill: " + e2.message); }
+          }
+          location.hash = "#/i/" + r.id;
+        }
+      } catch (e) { msg.textContent = "Could not save: " + e.message; save.disabled = false; if (saveFill) saveFill.disabled = false; }
+    };
+    var save = el("button", { class: id ? "btn gold" : "btn", type: "button", onclick: function () { doSave(false); } }, id ? "Save changes" : "Create without filling");
+    var saveFill = id ? null : el("button", { class: "btn gold", type: "button", onclick: function () { doSave(true); } }, icon("spark"), "Create and fill everything");
+    var planBox = id ? null : (function () {
+      var a = area("plan", "", PLAN_PH, 8);
+      return el("div", { class: "sect plan-sect" }, el("div", { class: "h" }, el("h2", { text: "Video plan" }), dictate(a, function () { return f.lang.value; })),
+        el("p", { class: "muted", style: "margin-top:0", text: "Describe the video in a few sentences. \"Create and fill everything\" turns it into the section outline, the interviewer's questions and the pre-interview presentation." }),
+        a, el("div", { class: "prow" }, f.planFmt));
+    })();
     var content = [
       el("div", { class: "dhead" }, el("div", null, el("div", { class: "eyebrow", text: id ? "Edit interview" : "New interview" }), el("h1", { text: id ? b.title : "Create interview" }),
-        el("p", { class: "muted", style: "margin:0", text: "The speaker's name goes here, so the client is never asked for it. After saving, generate the pre-interview presentation." }))),
+        el("p", { class: "muted", style: "margin:0", text: id ? "The speaker's name goes here, so the client is never asked for it." : "Give it a title, say who speaks, describe the video. The rest is filled for you." }))),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Who and what" })),
         el("div", { class: "grid2" },
           el("div", null, lab("title", "Video title"), inp("title", b.title, "e.g. How we got 40 clients from one YouTube video")),
@@ -170,6 +191,7 @@
           el("div", null, lab("writtenBy", "Written by"), inp("writtenBy", b.writtenBy, "Velor Media")),
           el("div", null, lab("lang", "Interview language"), f.lang),
           id ? el("div") : el("div", null, lab("slug", "Link (optional)"), inp("slug", "", "daniel-video-2"), el("div", { class: "hint", text: origin + "/<link>" })))),
+      planBox,
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Reference video" })),
         el("div", { class: "grid2" },
           el("div", null, lab("refUrl", "YouTube link"), inp("refUrl", ref.url, "https://www.youtube.com/watch?v=…")),
@@ -183,11 +205,11 @@
           el("div", null, lab("scStatus", "Status"), f.scStatus)),
         lab("scNote", "Note (what is still missing, next step)"), area("scNote", sc.note, "e.g. Waiting for the speaker's numbers for Section 5.", 2),
         el("div", { class: "hint", text: "Leave the link empty to remove the script from this interview." })),
-      el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Brief for the interviewer" })),
+      el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: id ? "Brief for the interviewer" : "Extra notes for the interviewer (optional)" })),
         lab("context", "Idea, notes, research, what we already know (private, the client never sees it)"),
         area("context", b.context, "Topic and promise of the video, audience, offer, what must be covered, what to avoid…", 12),
         lab("intro", "Short intro on the cover slide (optional)"), area("intro", b.intro, "Leave empty to use the default intro.", 2)),
-      el("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap" }, save, el("a", { class: "btn", href: id ? "#/i/" + id : "#/" }, "Cancel"), msg)];
+      el("div", { style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap" }, saveFill, save, el("a", { class: "btn", href: id ? "#/i/" + id : "#/" }, "Cancel"), msg)];
     shell([["Studio", "#/"], ["Interviews", "#/"], [id ? "Edit" : "New interview"]], content, id ? "i" : "n");
   }
 
@@ -210,11 +232,12 @@
           el("h1", { text: b.title }),
           el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, el("span", { class: "chip " + st[1], text: st[0] }),
             b.active === false ? el("span", { class: "chip red", text: "Closed" }) : null, b.removed ? el("span", { class: "chip red", text: "Removed" }) : null,
-            el("span", { class: "chip", text: plural(sm.answers, "answer") + " · " + plural(sm.sessions, "session") }), el("span", { class: "chip", text: b.lang === "en" ? "English" : "Русский" })),
+            el("span", { class: "chip", text: plural(sm.answers, "answer") + " · " + plural(sm.sessions, "session") }), b.outline && b.outline.length ? el("span", { class: "chip gold", text: plural(b.outline.length, "section") }) : null, el("span", { class: "chip", text: b.lang === "en" ? "English" : "Русский" })),
           el("div", { class: "linkbox" }, el("code", { text: link }),
             el("button", { class: "btn sm", type: "button", onclick: function () { V.copyText(link, "Link copied"); } }, icon("copy"), "Copy"),
             el("a", { class: "btn sm", href: "/" + id + "?preview=1", target: "_blank", rel: "noopener" }, "Preview", icon("out")))),
         el("div", { class: "acts" }, el("a", { class: "btn sm", href: "#/i/" + id + "/edit" }, "Edit details"), toggle, rem)),
+      planSect(b),
       scriptSect(b),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Pre-interview presentation" })),
         el("p", { class: "muted", style: "margin-top:0", text: "The client reads these slides before the interview starts: the concept, the reference, a first hook draft, CTAs and what we need from them. The interviewer uses them as the agenda." }), presBox),
@@ -248,6 +271,116 @@
         el("p", { class: "hint", style: "margin:8px 0 0", text: "Updated " + V.fmtDate(sc.updatedAt, "en") }));
     }
     return el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Script" })), body);
+  }
+
+  /* ---------- video plan: a short description fills the sections, the questions and the presentation ---------- */
+  var PFORMAT = { skeleton: "Talking points by section", word: "Word-for-word script" };
+  var PLAN_PH = "Say it the way you would explain it to a teammate: what the video is about, how it goes, the sections and the main points it has to cover, and what to ask the speaker.";
+  function formatSelect(val) {
+    var s2 = el("select", { class: "in", style: "width:auto;min-width:230px", "aria-label": "Script format" }, Object.keys(PFORMAT).map(function (k) { return el("option", { value: k, text: PFORMAT[k] }); }));
+    s2.value = PFORMAT[val] ? val : "skeleton"; return s2;
+  }
+  // Mic button that dictates into a textarea (Chrome, Edge, Safari). Returns null where the browser has no speech recognition.
+  function dictate(area, getLang) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
+    var rec = null, on = false;
+    var btn = el("button", { class: "btn sm micb", type: "button", onclick: function () {
+      if (on && rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = getLang() === "en" ? "en-US" : "ru-RU"; rec.continuous = true; rec.interimResults = true;
+      var done = area.value ? area.value.replace(/\s*$/, " ") : "";
+      rec.onresult = function (ev) {
+        var interim = "";
+        for (var i = ev.resultIndex; i < ev.results.length; i++) { var r = ev.results[i]; if (r.isFinal) done += r[0].transcript + " "; else interim += r[0].transcript; }
+        area.value = done + interim; area.dispatchEvent(new Event("input"));
+      };
+      rec.onstart = function () { on = true; btn.classList.add("on"); lbl.textContent = "Stop"; };
+      rec.onend = function () { on = false; btn.classList.remove("on"); lbl.textContent = "Dictate"; };
+      rec.onerror = function () {};
+      try { rec.start(); } catch (e) {}
+    } }, icon("mic"));
+    var lbl = el("span", { text: "Dictate" }); btn.append(lbl);
+    return btn;
+  }
+  function outlineToText(o) {
+    return (o || []).map(function (x) {
+      return ["# " + x.title].concat((x.points || []).map(function (t) { return "- " + t; }), (x.questions || []).map(function (t) { return "? " + t; })).join("\n");
+    }).join("\n\n");
+  }
+  function textToOutline(t) {
+    var out = [], cur = null;
+    String(t || "").split("\n").forEach(function (line) {
+      line = line.trim(); if (!line) return;
+      if (line.charAt(0) === "#") { cur = { title: line.replace(/^#+\s*/, ""), points: [], questions: [] }; out.push(cur); return; }
+      if (!cur) { cur = { title: line, points: [], questions: [] }; out.push(cur); return; }
+      if (line.charAt(0) === "?") cur.questions.push(line.replace(/^\?+\s*/, ""));
+      else cur.points.push(line.replace(/^[-•*]+\s*/, ""));
+    });
+    return out;
+  }
+  function planSect(b) {
+    var plan = b.plan || {}, draftKey = "velor-plan-" + b.id;
+    var ta = el("textarea", { class: "in", rows: "7", id: "planText", placeholder: PLAN_PH });
+    ta.value = V.lsGet(draftKey) || plan.text || "";
+    ta.oninput = function () { V.lsSet(draftKey, ta.value); };
+    var fmt = formatSelect(plan.format || (b.script && b.script.format));
+    var msg = el("span", { class: "hint", style: "margin:0" });
+    var fill = el("button", { class: "btn gold sm", type: "button", onclick: async function () {
+      var text = ta.value.trim();
+      if (!text) { msg.textContent = "Describe the video first."; ta.focus(); return; }
+      if ((b.outline || b.presentation) && !confirm("Replace the current sections and the presentation with a new AI draft?")) return;
+      fill.disabled = true; fillLbl.textContent = "Filling… (about a minute)"; msg.textContent = "";
+      try { await post({ op: "autofill", id: b.id, text: text, format: fmt.value }); V.lsSet(draftKey, ""); V.toast("Filled: sections, questions, presentation"); route(); }
+      catch (e) { msg.textContent = "Could not fill: " + e.message; fill.disabled = false; fillLbl.textContent = "Fill everything"; }
+    } }, icon("spark"));
+    var fillLbl = el("span", { text: b.outline ? "Refill everything" : "Fill everything" }); fill.append(fillLbl);
+    var saveText = el("button", { class: "btn sm", type: "button", onclick: async function () {
+      try { await post({ op: "update", id: b.id, plan: { text: ta.value, format: fmt.value } }); V.lsSet(draftKey, ""); V.toast("Plan text saved"); }
+      catch (e) { V.toast("Could not save: " + e.message); }
+    } }, "Save text only");
+    var mic = dictate(ta, function () { return b.lang; });
+    var view = el("div");
+    function drawOutline() {
+      var o = b.outline;
+      if (!o || !o.length) { view.replaceChildren(); return; }
+      var prev = el("div");
+      var ask = el("button", { class: "btn sm", type: "button", onclick: async function () {
+        ask.disabled = true; ask.textContent = "Asking…";
+        try { var r = await post({ op: "ask", id: b.id }); prev.replaceChildren(el("div", { class: "qprev" }, el("div", { class: "ok", text: "The interviewer would open with" }), el("p", { text: r.text }))); }
+        catch (e) { V.toast("Could not preview: " + e.message); }
+        ask.disabled = false; ask.textContent = "Preview first question";
+      } }, "Preview first question");
+      view.replaceChildren(
+        el("div", { class: "ohead" }, el("h3", { text: plural(o.length, "section") + " · " + plural(o.reduce(function (n, x) { return n + (x.points || []).length; }, 0), "point") + " · " + plural(o.reduce(function (n, x) { return n + (x.questions || []).length; }, 0), "question") }),
+          el("button", { class: "btn sm", type: "button", onclick: editOutline }, "Edit sections"), ask,
+          el("button", { class: "btn sm danger", type: "button", onclick: async function () { if (!confirm("Clear the sections? The interviewer goes back to the general order.")) return; await post({ op: "update", id: b.id, outline: null }); route(); } }, "Clear")),
+        prev,
+        el("div", { class: "oline" }, o.map(function (x, i) {
+          return el("div", { class: "osec" }, el("div", { class: "on", text: pad(i + 1) }),
+            el("div", { class: "ob" }, el("h4", { text: x.title }),
+              (x.points || []).length ? el("ul", { class: "opts" }, x.points.map(function (t) { return el("li", { text: t }); })) : null,
+              (x.questions || []).length ? el("div", { class: "oq" }, el("div", { class: "ok", text: "Ask" }), el("ul", null, x.questions.map(function (t) { return el("li", { text: t }); }))) : null));
+        })));
+    }
+    function editOutline() {
+      var t2 = el("textarea", { class: "in mono", rows: "22" }); t2.value = outlineToText(b.outline);
+      var m2 = el("span", { class: "hint", style: "margin:0" });
+      view.replaceChildren(
+        el("p", { class: "hint", text: "# Section title   ·   - point the speaker must touch   ·   ? question for the interview" }), t2,
+        el("div", { style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px" },
+          el("button", { class: "btn gold sm", type: "button", onclick: async function () {
+            var o2 = textToOutline(t2.value);
+            if (!o2.length) { m2.textContent = "Add at least one section that starts with #."; return; }
+            try { var r = await post({ op: "update", id: b.id, outline: o2 }); b.outline = r.brief.outline; V.toast("Sections saved"); drawOutline(); }
+            catch (e) { m2.textContent = "Could not save: " + e.message; }
+          } }, "Save sections"),
+          el("button", { class: "btn sm", type: "button", onclick: drawOutline }, "Cancel"), m2));
+    }
+    drawOutline();
+    return el("div", { class: "sect plan-sect" }, el("div", { class: "h" }, el("h2", { text: "Video plan" }), mic),
+      el("p", { class: "muted", style: "margin-top:0", text: "Describe the video in a few sentences. One button turns it into the section outline, the interviewer's questions and the pre-interview presentation." }),
+      ta,
+      el("div", { class: "prow" }, fmt, fill, saveText, msg),
+      view);
   }
 
   function emptyPres() { return { concept: {}, vision: {}, hook: {}, midroll: { enabled: false }, endcta: { options: [{}, {}] }, next: { covers: [] } }; }
