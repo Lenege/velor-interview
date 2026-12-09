@@ -405,3 +405,5 @@ ol.covers li::before{content:counter(c,decimal-leading-zero);font-size:12px;colo
 .studio .main{background:var(--bg2)}
 .mhead{background:color-mix(in srgb,var(--panel) 92%,transparent)}
 .composer .in-wrap,.composer .under{max-width:696px}
+@media (max-width:1080px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stats .tipc{grid-column:1/-1}}
+@media (max-width:720px){.studio{grid-template-columns:1fr}.side{position:static;height:auto}.cards{grid-template-columns:1fr}}
