@@ -444,7 +444,7 @@
       bind(p.midroll, "note", "Why and what", 3), bind(p.midroll, "approach", "Approach", 3), bind(p.midroll, "confirm", "What to confirm in the interview", 2),
       el("h3", { text: "05 — End-CTA" }), bind(p.endcta, "note", "Note", 2), optsBox,
       el("button", { class: "btn sm", type: "button", style: "margin-top:12px", onclick: function () { collect(); p.endcta.options.push({ label: "", text: "" }); fields.length = 0; editor(box, b, p, isNew); } }, icon("plus"), "Add option"),
-      el("h3", { text: "06 — What's next" }), bind(p.next, "good", "What we're good on", 3), bind(p.next, "need", "What we need from the speaker", 3),
+      el("h3", { text: "06 — What's next" }), bind(p.next, "need", "What we need from the speaker", 3),
       el("label", { class: "f", text: "The interview covers (one per line)" }), covers,
       el("div", { style: "display:flex;gap:12px;align-items:center;margin-top:24px;flex-wrap:wrap" }, saveBtn,
         el("button", { class: "btn", type: "button", onclick: function () { route(); } }, "Cancel"), msg)));
