@@ -21,7 +21,7 @@
       titles: { plan: "План видео", vision: "Видение", hook: "Хук", midroll: "CTA в середине", endcta: "Финальный CTA", next: "Что дальше" },
       audience: "Для кого", reference: "Референс", whyRef: "Почему этот референс", feel: "Ощущение",
       draftHook: "Драфт хука", approach: "Подход", option: "Вариант", good: "Что уже ясно", need: "Что нужно от вас", covers: "Интервью охватит",
-      tipK: "Совет", tip: "Надиктовывайте, а не печатайте: так быстрее и живее. В поле ответа есть кнопка микрофона. Ещё вариант — встроенная диктовка: дважды Fn на Mac, Win + H на Windows.",
+      tipK: "Совет", tip: "Надиктовывайте, а не печатайте: так быстрее и живее. В поле ответа есть кнопка микрофона. Ещё вариант — встроенная диктовка (дважды Fn на Mac, Win + H на Windows) или Wispr Flow.",
       startNote: "15–20 минут · ответы сохраняются автоматически",
       preview: "Предпросмотр: в этом режиме интервью не запускается.", progress: "Интервью пройдено", progressK: "Прогресс", planK: "План интервью", answersN: function (n) { var m10 = n % 10, m100 = n % 100; return n + (m10 === 1 && m100 !== 11 ? " ответ" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? " ответа" : " ответов"); }, cont: "Продолжить интервью", viewAnswers: "Посмотреть ответы", progressDone: "Интервью завершено", prev: "Назад", next: "Дальше", nSec: function () { return "Внутри"; }
     },
@@ -43,7 +43,7 @@
       titles: { plan: "Video plan", vision: "Vision", hook: "The hook", midroll: "The mid-roll", endcta: "The end-CTA", next: "What's next" },
       audience: "For", reference: "Reference", whyRef: "Why this reference", feel: "Feel",
       draftHook: "Hook draft", approach: "Approach", option: "Option", good: "What we're good on", need: "What we need you for", covers: "The interview covers",
-      tipK: "Pro tip", tip: "Dictate, don't type: it's faster and sounds more like you. There's a mic button in the answer box, or use built-in dictation: Fn twice on Mac, Win + H on Windows.",
+      tipK: "Pro tip", tip: "Dictate, don't type: it's faster and sounds more like you. There's a mic button in the answer box, or use built-in dictation (Fn twice on Mac, Win + H on Windows) or Wispr Flow.",
       startNote: "15–20 minutes · answers save automatically",
       preview: "Preview: the interview does not start in this mode.", progress: "Interview progress", progressK: "Progress", planK: "Interview plan", answersN: function (n) { return n + (n === 1 ? " answer" : " answers"); }, cont: "Continue interview", viewAnswers: "View my answers", progressDone: "Interview complete", prev: "Back", next: "Next", nSec: function () { return "Inside"; }
     }
