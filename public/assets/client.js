@@ -6,7 +6,7 @@
     ru: {
       ai: "Interviewer", you: "Your answer", start: "Начать интервью", send: "Отправить", finish: "Завершить интервью",
       coverage: "Что уже обсудили?", copy: "Скопировать ответы", copied: "Ответы скопированы", brief: "Бриф",
-      placeholder: "Напишите или надиктуйте ответ…", saved: "Ответы сохраняются автоматически. Ctrl/⌘ + Enter — отправить.",
+      placeholder: "Напишите или надиктуйте ответ…", saved: "Ответы сохраняются автоматически. Ctrl/⌘ + Enter — отправить. Удобнее надиктовать: микрофон, встроенная диктовка или Wispr Flow.",
       done: "Спасибо! Интервью завершено, ответы уже у команды Velor. Страницу можно закрыть.",
       err: "Не получилось получить ответ. Попробуйте ещё раз через минуту.", retry: "Повторить",
       micStart: "Диктовать", micStop: "Остановить диктовку",
@@ -28,7 +28,7 @@
     en: {
       ai: "Interviewer", you: "Your answer", start: "Start interview", send: "Send", finish: "End interview",
       coverage: "What have we covered?", copy: "Copy my answers", copied: "Answers copied", brief: "Brief",
-      placeholder: "Type or dictate your answer…", saved: "Answers save automatically. Ctrl/⌘ + Enter to send.",
+      placeholder: "Type or dictate your answer…", saved: "Answers save automatically. Ctrl/⌘ + Enter to send. Easier to dictate: the mic button, built-in dictation or Wispr Flow.",
       done: "Thank you! The interview is complete and your answers are with the Velor team. You can close this page.",
       err: "Couldn't get a reply. Please try again in a minute.", retry: "Retry",
       micStart: "Dictate", micStop: "Stop dictation",

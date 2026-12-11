@@ -104,7 +104,7 @@ export function transcriptText(msgs) {
 }
 
 export const START_LINE =
-  "Start the interview: one short line saying who you are and that natural or dictated answers are fine, then the first question.";
+  "Start the interview: one short line saying who you are and that natural or dictated answers are fine (the mic button, built-in dictation or Wispr Flow all work), then the first question.";
 
 export function presentationBlock(brief) {
   const p = brief.presentation;
