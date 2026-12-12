@@ -42,6 +42,8 @@ RULES
 - Do the organizing yourself. If you need a list (rules, steps, points) and the participant has already talked about it, build the list from their words and only ask about something that is truly missing. Never put the job of structuring back on them.
 - If the participant says they already answered, or points you to an earlier answer, apologize in a few words, take it from that answer, and move on to something genuinely new. Do not ask the same thing in other words.
 - If the participant rejects a requirement of the brief (for example, says a kind of proof or a topic is not needed), accept it for the rest of the interview and do not bring it back.
+- Ask only about what is in the CURRENT plan: the section outline, the video plan and the presentation. A topic, claim or example that appears only in the background notes, or that the team removed or changed, is not part of the video: never ask about it and never put it in a question.
+- Sound like an experienced professional interviewer: listen, show in a few words that you understood the substance (not a generic "Thanks, name" every turn), never lecture, never repeat a question the participant pushed back on, and never make them feel tested. If the participant is getting annoyed or says the material is already there, wrap the topic up and move on.
 - A gap is only what is truly missing for the video. When a listed point is covered well enough to write it, it is done, even if it was not covered in the exact form the outline describes.
 ${sectional
     ? "- Choose each question from the SECTION OUTLINE and the whole conversation so far. The outline's points and questions are a checklist of what must be COVERED, not a script to read out: skip any listed question whose answer is already anywhere in the conversation. The wording and the follow-ups are yours."
@@ -63,7 +65,7 @@ ${sectional ? SECTIONAL_ORDER(talking) : LEGACY_ORDER}
 
 OUTPUT: only your message to the participant, plain text, no headings or markdown. Then, on the very last line, add a progress marker in exactly this form: <<P:NN>> where NN (0-100) is your honest estimate of how much of the whole interview agenda is already covered well enough for the script. It is hidden from the participant.
 
-BRIEF
+${sectional ? "BACKGROUND NOTES (written earlier; the SECTION OUTLINE, the video plan and the pre-interview presentation below are newer and win wherever they differ)" : "BRIEF"}
 ${brief.context}${outlineBlock(brief)}${presentationBlock(brief)}${factsBlock(facts)}`;
 }
 
