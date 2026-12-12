@@ -3,7 +3,7 @@ import { json, readBody, isAdmin, validId, validSid, slugify, str } from "../_li
 import { transcriptText, presentationPrompt, planPrompt, systemPrompt, START_LINE } from "../_lib/prompts.js";
 import { callClaude, callClaudeJSON, checkKey } from "../_lib/claude.js";
 import { splitProgress } from "./chat.js";
-import { clientFacts, ensureClient, extractFacts, makeHandoff, mergeFacts } from "../_lib/kb.js";
+import { clientFacts, ensureClient, extractFacts, makeHandoff, mergeFacts, publicFacts } from "../_lib/kb.js";
 
 const answersOf = (sess) => (sess.messages || []).filter((m) => m.role === "user").length;
 
@@ -52,7 +52,7 @@ function cleanPresentation(p) {
     hook: { note: t(h.note), draft: t(h.draft) },
     midroll: { enabled: m.enabled !== false && !!(t(m.approach) || t(m.note)), note: t(m.note), approach: t(m.approach), confirm: t(m.confirm) },
     endcta: { note: t(e.note), options: (Array.isArray(e.options) ? e.options : []).slice(0, 4).map((x) => ({ label: t(o(x).label, 200), text: t(o(x).text) })).filter((x) => x.label || x.text) },
-    next: { good: t(n.good), need: t(n.need), covers: (Array.isArray(n.covers) ? n.covers : []).map((x) => t(x, 400)).filter(Boolean).slice(0, 10) },
+    next: { need: t(n.need), covers: (Array.isArray(n.covers) ? n.covers : []).map((x) => t(x, 400)).filter(Boolean).slice(0, 10) },
   };
 }
 
@@ -261,6 +261,14 @@ export async function onRequest({ request, env }) {
         const r = await extractFacts(env, db, b, s);
         if (r.skipped === "no_client") return json(400, { error: "no_client" });
         return json(200, r);
+      }
+      if (body.op === "client-public") {
+        // Pull facts from a public page (website, portfolio) into the client's knowledge base.
+        const id = String(body.id || ""); if (!validId(id)) return json(400, { error: "bad_id" });
+        const url = str(body.url, 500);
+        if (!/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) return json(400, { error: "bad_url" });
+        const r = await publicFacts(env, db, id, url);
+        return json(200, { ok: true, added: r.added, client: { id, ...r.client } });
       }
       if (body.op === "client-save") {
         const id = String(body.id || ""); if (!validId(id)) return json(400, { error: "bad_id" });

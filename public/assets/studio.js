@@ -444,7 +444,7 @@
       bind(p.midroll, "note", "Why and what", 3), bind(p.midroll, "approach", "Approach", 3), bind(p.midroll, "confirm", "What to confirm in the interview", 2),
       el("h3", { text: "05 — End-CTA" }), bind(p.endcta, "note", "Note", 2), optsBox,
       el("button", { class: "btn sm", type: "button", style: "margin-top:12px", onclick: function () { collect(); p.endcta.options.push({ label: "", text: "" }); fields.length = 0; editor(box, b, p, isNew); } }, icon("plus"), "Add option"),
-      el("h3", { text: "06 — What's next" }), bind(p.next, "good", "What we're good on", 3), bind(p.next, "need", "What we need from the speaker", 3),
+      el("h3", { text: "06 — What's next" }), bind(p.next, "need", "What we need from the speaker", 3),
       el("label", { class: "f", text: "The interview covers (one per line)" }), covers,
       el("div", { style: "display:flex;gap:12px;align-items:center;margin-top:24px;flex-wrap:wrap" }, saveBtn,
         el("button", { class: "btn", type: "button", onclick: function () { route(); } }, "Cancel"), msg)));
@@ -512,6 +512,18 @@
       }) : [el("p", { class: "muted", text: "No saved answers yet. They appear after a finished interview, or add them by hand." })]);
     }
     draw();
+    var urlIn = el("input", { class: "in", placeholder: "https://their-website.com", value: (c.links && c.links[0]) || "" });
+    var pubMsg = el("span", { class: "hint" });
+    var pubBtn = el("button", { class: "btn sm", type: "button", onclick: async function () {
+      var url = urlIn.value.trim(); if (!url) { pubMsg.textContent = "Paste a link first."; return; }
+      pubBtn.disabled = true; pubMsg.textContent = "Reading the page… (about 20 s)";
+      try {
+        var r = await post({ op: "client-public", id: id, url: url });
+        facts = (r.client.facts || []).map(function (f) { return Object.assign({}, f); }); draw();
+        pubMsg.textContent = r.added + " public facts saved. Interviews will not ask about them.";
+      } catch (e) { pubMsg.textContent = "Could not read the page: " + e.message; }
+      pubBtn.disabled = false;
+    } }, "Pull public facts");
     var saveBtn = el("button", { class: "btn gold", type: "button", onclick: async function () {
       saveBtn.disabled = true; msg.textContent = "Saving…";
       try { await post({ op: "client-save", id: id, facts: facts }); msg.textContent = "Saved."; V.toast("Knowledge base saved"); }
@@ -522,6 +534,9 @@
       el("div", { class: "dhead" }, el("div", null, el("div", { class: "eyebrow", text: "Client" }), el("h1", { text: c.name }),
         el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, el("span", { class: "chip", text: facts.length + " saved answers" }),
           (c.interviews || []).map(function (x) { return el("a", { class: "chip", href: "#/i/" + x.id, style: "text-decoration:none", text: x.title }); })))),
+      el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Public sources" })),
+        el("p", { class: "muted", style: "margin-top:0", text: "Their website or portfolio. We read it and save clients, channels and results as facts, so interviews never ask for what is already public." }),
+        el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, urlIn, pubBtn, pubMsg)),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Saved answers" }),
         el("button", { class: "btn sm", type: "button", onclick: function () { facts.unshift({ topic: "", answer: "", source: { manual: true }, at: new Date().toISOString() }); draw(); } }, icon("plus"), "Add answer")),
         el("p", { class: "muted", style: "margin-top:0", text: "Topic on the left, the client's answer on the right. Edit anything that is outdated." }), list,
