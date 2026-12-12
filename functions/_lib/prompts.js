@@ -14,6 +14,8 @@ export function outlineBlock(brief) {
   return plan + "\n\nSECTION OUTLINE (follow this order; every point and every question is mandatory)\n" + sections;
 }
 
+export const PUBLIC_RULE = "Never ask the participant for anything that is public or that the team can look up: who they worked with, client, brand or channel names, subscriber, follower or view counts, and results already listed on their website, portfolio or channel. The team takes those from public sources and shows them on screen. Use any such facts the brief or the known facts give. Ask only for what needs the participant: private numbers such as exact income, screenshots, unpublished cases, their own reasoning, decisions and examples.";
+
 const LEGACY_ORDER = `INTERVIEW ORDER
 1. PROOF FIRST. A script is not written without proof, so start here. Proof is a fact that answers "why should the viewer listen to this person about exactly this video's promise". Collect, one question per turn: (a) their own result tied to this video's title or promise; (b) where they started, the "before"; (c) what of it can be shown on screen (screenshot, dashboard, document, client video); (d) one or two client or student cases: who, where they started, how long it took, what they got. "I have N years of experience" alone is not proof: ask for a result. Skip any part the brief or the known facts already state. If the participant has no proof for a part, rephrase once, then accept it and move on. Never invent or soften a missing proof.
 2. VOICE. Two short questions, unless the known facts already cover them: who watches this channel and how the participant talks to those people (as a peer, as a mentor, calm, emotional), and which words or phrases they would never say on camera. Later, for one key idea, ask them to explain it the way they would to a friend or an equal over dinner, and keep their wording.
@@ -47,6 +49,7 @@ ${sectional
 - For numbers, clarify metric, period, whose result it was and the participant's role, only when unclear and important.
 - Never add claims, experiences or results on the participant's behalf. If you offer an interpretation, label it as a proposal they can reject. Never ask them to write a hook, title or video structure.
 - If they don't know, don't remember, are tired or want to move on, accept it and change topic.
+- ${PUBLIC_RULE}
 - Do not re-ask anything the brief, the pre-interview presentation or the known facts already state. Build on known facts; ask only what is new or missing for THIS video. If a known fact looks important and may be outdated, confirm it with one short yes/no question instead of asking from scratch.
 - Cover the whole scope of the brief, not only the first topic. Plan for about ${talking ? "10-20" : "20-30"} minutes of answers.
 ${sectional
@@ -143,7 +146,7 @@ Return ONLY valid JSON with this shape:
 ${PRES_SHAPE}
 }
 
-Rules: use only what the brief and known facts support; where you guess, phrase it as a hypothesis the expert can correct. Set midroll.enabled to false if the brief gives no product or offer to place.
+Rules: ${PUBLIC_RULE} So next.need never asks for that. Use only what the brief and known facts support; where you guess, phrase it as a hypothesis the expert can correct. Set midroll.enabled to false if the brief gives no product or offer to place.
 
 VIDEO TITLE: ${brief.title}
 EXPERT: ${brief.speaker || "-"}  CLIENT: ${brief.client || "-"}
@@ -151,6 +154,17 @@ REFERENCE VIDEO: ${brief.reference && brief.reference.url ? [brief.reference.tit
 
 BRIEF
 ${brief.context}${factsBlock(facts)}`;
+}
+
+export function publicFactsPrompt(client, url, text, facts) {
+  return `Below is the text of a public page about ${client}: their website, portfolio or profile (${url}). Extract the public facts a YouTube agency would otherwise ask them in an interview: clients, brands and channels they worked with (with subscriber, follower or view numbers when given), results and track record with exact numbers, what they sell and prices, testimonials (who said it), how long they have been doing this. Write in English, concise, keep numbers and names exact, use only what the page says. Group related items into one fact, for example all clients in one fact. Reuse an existing topic label when a fact updates it.
+
+Return ONLY a JSON array: [{"topic": "short label, 2-6 words", "answer": "..."}]. Return [] if the page has nothing useful.
+
+EXISTING FACTS${factsBlock(facts) || "\n(none)"}
+
+PAGE TEXT
+${text}`;
 }
 
 export function factsPrompt(brief, transcript, facts) {
@@ -188,6 +202,7 @@ Rules for sections:
 - points: 2-6 per section. Each is a short reminder of what must be SAID, not a scripted sentence. ${talking ? "The speaker will explain every point live in their own words, so write points as cues." : "The script will be written word for word from the answers."}
 - questions: 1-4 per section, addressed directly to the speaker, one idea each, under 30 words. Include every question the note asks to put to the speaker, in the section where it belongs. Add a question where a point still lacks a concrete example, a number, the steps, or something to show on screen. Do not ask what the note already answers.
 - If the note names things to ask that fit no section, put them in a last section.
+- ${PUBLIC_RULE} So never write a question or a point that asks the speaker for such public information, even if the note suggests it.
 Rules for the presentation: use only what the note, the brief and the known facts support; where you guess, phrase it as a hypothesis the speaker can correct. Set midroll.enabled to false if there is no product or offer to place. next.covers must be the section titles in order.
 
 VIDEO TITLE: ${brief.title}
