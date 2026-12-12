@@ -1,6 +1,6 @@
 // Client knowledge base: answers already given in earlier interviews, reused so nobody is asked twice.
 import { callClaude, callClaudeJSON, callClaudeMeta } from "./claude.js";
-import { factsPrompt, handoffPrompt, transcriptText } from "./prompts.js";
+import { factsPrompt, handoffPrompt, publicFactsPrompt, transcriptText } from "./prompts.js";
 
 export async function clientFacts(db, brief) {
   if (!brief || !brief.clientId) return [];
@@ -67,4 +67,34 @@ export async function makeHandoff(env, db, b, s) {
   fresh.handoff = sess.handoff; if (sess.handoffError) fresh.handoffError = sess.handoffError; else delete fresh.handoffError;
   await db.setJSON(key, fresh);
   return fresh;
+}
+
+// Reads a client's public page (website, portfolio) and saves what it shows as facts,
+// so interviews never ask the client for things anyone can look up.
+export function pageText(html) {
+  return String(html || "")
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|section|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+}
+
+export async function publicFacts(env, db, id, url) {
+  const key = "client:" + id;
+  const client = (await db.getJSON(key)) || { name: id, facts: [], createdAt: new Date().toISOString() };
+  const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; VelorInterview/1.0)", accept: "text/html" }, redirect: "follow" });
+  if (!r.ok) throw new Error("page_" + r.status);
+  const text = pageText(await r.text()).slice(0, 40000);
+  if (text.length < 40) throw new Error("page_empty");
+  const list = await callClaudeJSON(env, {
+    system: "You extract public facts from a web page. Output JSON only.",
+    messages: [{ role: "user", content: publicFactsPrompt(client.name || id, url, text, client.facts || []) }], maxTokens: 3000,
+  });
+  const facts = Array.isArray(list) ? list : [];
+  client.facts = mergeFacts(client.facts || [], facts, { public: url, title: "Public page " + url });
+  client.links = Array.from(new Set([...(client.links || []), url])).slice(0, 10);
+  client.updatedAt = new Date().toISOString();
+  await db.setJSON(key, client);
+  return { added: facts.length, client };
 }
