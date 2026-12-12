@@ -104,7 +104,7 @@ export function transcriptText(msgs) {
 }
 
 export const START_LINE =
-  "Start the interview: one short line saying who you are and that natural or dictated answers are fine, then the first question.";
+  "Start the interview: one short line saying who you are and that natural or dictated answers are fine (the mic button, built-in dictation or Wispr Flow all work), then the first question.";
 
 export function presentationBlock(brief) {
   const p = brief.presentation;
@@ -132,7 +132,7 @@ const PRES_SHAPE = ` "concept": {"title": "working video title", "summary": "3-5
  "hook": {"note": "2-3 sentences: the logic of the opening and what we ask the expert to confirm", "draft": "first draft of the spoken hook, 3-6 sentences, in the expert's voice"},
  "midroll": {"enabled": true or false, "note": "why/what", "approach": "how the offer or product can appear mid-video without a hard pitch", "confirm": "what to confirm in the interview"},
  "endcta": {"note": "the end CTA leads to another video on the channel, never to a sales page", "options": [{"label": "Option A ...", "text": "spoken draft"}, {"label": "Option B ...", "text": "spoken draft"}]},
- "next": {"good": "2-3 sentences: what is already clear", "need": "2-4 sentences: what we need from the expert", "covers": ["4-6 short bullet points the interview will cover"]}`;
+ "next": {"need": "2-4 sentences: what we need from the expert", "covers": ["4-6 short bullet points the interview will cover"]}`;
 
 export function presentationPrompt(brief, facts) {
   const lang = brief.lang === "en" ? "English" : "Russian";

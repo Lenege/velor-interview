@@ -6,7 +6,7 @@
     ru: {
       ai: "Interviewer", you: "Your answer", start: "Начать интервью", send: "Отправить", finish: "Завершить интервью",
       coverage: "Что уже обсудили?", copy: "Скопировать ответы", copied: "Ответы скопированы", brief: "Бриф",
-      placeholder: "Напишите или надиктуйте ответ…", saved: "Ответы сохраняются автоматически. Ctrl/⌘ + Enter — отправить.",
+      placeholder: "Напишите или надиктуйте ответ…", saved: "Ответы сохраняются автоматически. Ctrl/⌘ + Enter — отправить. Удобнее надиктовать: микрофон, встроенная диктовка или Wispr Flow.",
       done: "Спасибо! Интервью завершено, ответы уже у команды Velor. Страницу можно закрыть.",
       err: "Не получилось получить ответ. Попробуйте ещё раз через минуту.", retry: "Повторить",
       micStart: "Диктовать", micStop: "Остановить диктовку",
@@ -20,15 +20,15 @@
       planNote: "Секции видео и главные мысли в каждой. В интервью идём по ним по порядку.",
       titles: { plan: "План видео", vision: "Видение", hook: "Хук", midroll: "CTA в середине", endcta: "Финальный CTA", next: "Что дальше" },
       audience: "Для кого", reference: "Референс", whyRef: "Почему этот референс", feel: "Ощущение",
-      draftHook: "Драфт хука", approach: "Подход", option: "Вариант", good: "Что уже ясно", need: "Что нужно от вас", covers: "Интервью охватит",
-      tipK: "Совет", tip: "Надиктовывайте, а не печатайте: так быстрее и живее. В поле ответа есть кнопка микрофона. Ещё вариант — встроенная диктовка: дважды Fn на Mac, Win + H на Windows.",
+      draftHook: "Черновая версия хука", approach: "Подход", option: "Вариант", need: "Что нужно от вас", covers: "Интервью охватит",
+      tipK: "Совет", tip: "Надиктовывайте, а не печатайте: так быстрее и живее. В поле ответа есть кнопка микрофона. Ещё вариант — встроенная диктовка (дважды Fn на Mac, Win + H на Windows) или Wispr Flow.",
       startNote: "15–20 минут · ответы сохраняются автоматически",
       preview: "Предпросмотр: в этом режиме интервью не запускается.", progress: "Интервью пройдено", progressK: "Прогресс", planK: "План интервью", answersN: function (n) { var m10 = n % 10, m100 = n % 100; return n + (m10 === 1 && m100 !== 11 ? " ответ" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? " ответа" : " ответов"); }, cont: "Продолжить интервью", viewAnswers: "Посмотреть ответы", progressDone: "Интервью завершено", prev: "Назад", next: "Дальше", nSec: function () { return "Внутри"; }
     },
     en: {
       ai: "Interviewer", you: "Your answer", start: "Start interview", send: "Send", finish: "End interview",
       coverage: "What have we covered?", copy: "Copy my answers", copied: "Answers copied", brief: "Brief",
-      placeholder: "Type or dictate your answer…", saved: "Answers save automatically. Ctrl/⌘ + Enter to send.",
+      placeholder: "Type or dictate your answer…", saved: "Answers save automatically. Ctrl/⌘ + Enter to send. Easier to dictate: the mic button, built-in dictation or Wispr Flow.",
       done: "Thank you! The interview is complete and your answers are with the Velor team. You can close this page.",
       err: "Couldn't get a reply. Please try again in a minute.", retry: "Retry",
       micStart: "Dictate", micStop: "Stop dictation",
@@ -42,8 +42,8 @@
       planNote: "The sections of the video and the main points in each one. The interview goes through them in order.",
       titles: { plan: "Video plan", vision: "Vision", hook: "The hook", midroll: "The mid-roll", endcta: "The end-CTA", next: "What's next" },
       audience: "For", reference: "Reference", whyRef: "Why this reference", feel: "Feel",
-      draftHook: "Hook draft", approach: "Approach", option: "Option", good: "What we're good on", need: "What we need you for", covers: "The interview covers",
-      tipK: "Pro tip", tip: "Dictate, don't type: it's faster and sounds more like you. There's a mic button in the answer box, or use built-in dictation: Fn twice on Mac, Win + H on Windows.",
+      draftHook: "Draft Hook Version", approach: "Approach", option: "Option", need: "What we need you for", covers: "The interview covers",
+      tipK: "Pro tip", tip: "Dictate, don't type: it's faster and sounds more like you. There's a mic button in the answer box, or use built-in dictation (Fn twice on Mac, Win + H on Windows) or Wispr Flow.",
       startNote: "15–20 minutes · answers save automatically",
       preview: "Preview: the interview does not start in this mode.", progress: "Interview progress", progressK: "Progress", planK: "Interview plan", answersN: function (n) { return n + (n === 1 ? " answer" : " answers"); }, cont: "Continue interview", viewAnswers: "View my answers", progressDone: "Interview complete", prev: "Back", next: "Next", nSec: function () { return "Inside"; }
     }
@@ -154,7 +154,7 @@
     add("\uD83D\uDE80", tt.next, function () {
       var nx = p.next || {};
       return [stk("\uD83D\uDE80"), el("h2", { text: tt.next }),
-        nx.good || nx.need ? el("div", { class: "fgrid" }, nx.good ? fcard("\u2705", L.good, nx.good) : null, nx.need ? fcard("\uD83E\uDDE9", L.need, nx.need) : null) : null,
+        nx.need ? el("div", { class: "fgrid" }, fcard("\uD83E\uDDE9", L.need, nx.need)) : null,
         (nx.covers || []).length ? [lab("\uD83D\uDDC2\uFE0F", L.covers),
           el("ol", { class: "covers" }, nx.covers.map(function (c) { return el("li", { text: c }); }))] : null,
         el("div", { class: "tip" }, el("div", { class: "e", "aria-hidden": "true", text: "\uD83D\uDCA1" }), el("div", null, el("div", { class: "k", text: L.tipK }), el("p", { text: L.tip }))),
