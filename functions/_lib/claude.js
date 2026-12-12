@@ -3,15 +3,25 @@ export async function callClaude(env, opts) { return (await callClaudeMeta(env, 
 // Same call, plus the stop reason, so long outputs can tell when they were cut by the token limit.
 export async function callClaudeMeta(env, { system, messages, model, maxTokens = 1024 }) {
   if (!env.ANTHROPIC_API_KEY) throw new Error("api_key_missing");
-  const useModel = model || env.CLAUDE_MODEL || "claude-sonnet-5-5";
+  const useModel = model || env.CLAUDE_MODEL || "claude-opus-5-5";
+  // Opus 5.5 always thinks, and thinking counts against max_tokens: keep the caller's
+  // budget for the visible answer and add room for the thinking on top.
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: useModel, max_tokens: maxTokens, system, messages }),
+    headers: {
+      "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+    },
+    body: JSON.stringify({
+      model: useModel, max_tokens: maxTokens + 16000, system, messages,
+      thinking: { type: "adaptive" }, output_config: { effort: "high" },
+      fallbacks: "default", // if Opus declines a request, the API retries it on a fallback model instead of failing
+    }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error((j.error && j.error.message) || "claude_error_" + r.status);
   try { await addUsage(env, j.usage); } catch {}
+  if (j.stop_reason === "refusal") throw new Error("claude_refused");
   return { text: (j.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim(), stop: j.stop_reason || "" };
 }
 export async function callClaudeJSON(env, opts) {
