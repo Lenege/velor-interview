@@ -12,7 +12,7 @@ export async function ensureClient(db, id, name) {
   const key = "client:" + id;
   let c = await db.getJSON(key);
   if (!c) { c = { name: name || id, facts: [], createdAt: new Date().toISOString() }; await db.setJSON(key, c); }
-  else if (name && c.name !== name) { c.name = name; await db.setJSON(key, c); }
+  else if ((name && c.name !== name) || c.removed) { if (name) c.name = name; delete c.removed; await db.setJSON(key, c); }
   return c;
 }
 

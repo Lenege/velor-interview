@@ -4,7 +4,7 @@
   var el = V.el, icon = V.icon;
   var app = document.getElementById("app");
   var key = V.lsGet("velor-admin") || "";
-  var state = { briefs: [], clients: [], ai: null, usage: null, showRemoved: false, q: "", group: V.lsGet("velor-group") === "client" ? "client" : "stage", stage: "" };
+  var state = { briefs: [], clients: [], ai: null, usage: null, showRemoved: false, q: "", group: V.lsGet("velor-group") === "client" ? "client" : "stage" };
   var SFORMAT = { skeleton: "Skeleton", word: "Word-for-word" };
   var SSTATUS = { draft: ["Draft", ""], review: ["In review", "gold"], ready: ["Ready to record", "green"], recorded: ["Recorded", "green"], published: ["Published", "green"] };
   function scriptChip(sc) { if (!sc || !sc.url) return null; var s2 = SSTATUS[sc.status] || SSTATUS.draft; return el("span", { class: "chip " + s2[1], text: "Script · " + (SFORMAT[sc.format] || "Skeleton") + " · " + s2[0] }); }
@@ -87,28 +87,17 @@
   }
   window.addEventListener("hashchange", route);
 
-  /* ---------- home: the pipeline, grouped by stage or by client ---------- */
+  /* ---------- home: a board. One column per stage; "By client" adds a lane per client ---------- */
   async function home() {
     await loadAll();
     if (!state.usage) api("/api/admin?op=usage").then(function (u) { state.usage = u; var n = document.getElementById("usageBig"); if (n) fillUsage(); }).catch(function () {});
-    var live = state.briefs.filter(function (b) { return !b.removed; });
-    var counts = stageCounts(live);
     var board = el("div");
     var search = el("input", { type: "search", placeholder: "Search interviews…", value: state.q, oninput: function () { state.q = search.value; draw(); } });
     var remBtn = el("button", { class: "btn", type: "button", onclick: function () { state.showRemoved = !state.showRemoved; remBtn.textContent = state.showRemoved ? "Hide removed" : "Show removed"; draw(); } }, state.showRemoved ? "Hide removed" : "Show removed");
     var countB = el("span", { class: "count-badge" });
-    var pipe = el("div", { class: "pipe", role: "group", "aria-label": "Filter by stage" });
-    function drawPipe() {
-      var cell = function (k, label, n, cls, hint) {
-        return el("button", { class: "pcell " + cls + (state.stage === k ? " on" : ""), type: "button", title: hint || "", "aria-pressed": state.stage === k ? "true" : "false",
-          onclick: function () { state.stage = state.stage === k ? "" : k; drawPipe(); draw(); } },
-          el("span", { class: "pk" }, cls ? el("i") : null, label), el("span", { class: "pv", text: pad(n) }));
-      };
-      pipe.replaceChildren.apply(pipe, [cell("", "All interviews", live.length, "")].concat(STAGE_ORDER.map(function (k) { return cell(k, STAGE[k][0], counts[k], STAGE[k][1], STAGE[k][2]); })));
-    }
     var seg = el("div", { class: "seg", role: "group", "aria-label": "Group interviews" });
     function drawSeg() {
-      seg.replaceChildren.apply(seg, [["stage", "By stage"], ["client", "By client"]].map(function (g) {
+      seg.replaceChildren.apply(seg, [["stage", "All"], ["client", "By client"]].map(function (g) {
         return el("button", { type: "button", class: state.group === g[0] ? "on" : "", "aria-pressed": state.group === g[0] ? "true" : "false",
           onclick: function () { state.group = g[0]; V.lsSet("velor-group", g[0]); drawSeg(); draw(); } }, g[1]);
       }));
@@ -116,12 +105,12 @@
     function draw() {
       var q = state.q.trim().toLowerCase();
       var list = state.briefs.filter(function (b) {
-        return (state.showRemoved || !b.removed) && (!state.stage || stageOf(b) === state.stage) && (!q || [b.title, b.client, b.speaker, b.summary].join(" ").toLowerCase().indexOf(q) >= 0);
+        return (state.showRemoved || !b.removed) && (!q || [b.title, b.client, b.speaker, b.summary].join(" ").toLowerCase().indexOf(q) >= 0);
       });
       countB.textContent = String(list.length);
       if (!state.briefs.length) { board.replaceChildren(el("div", { class: "empty" }, "No interviews yet. Create the first one.")); return; }
-      if (!list.length) { board.replaceChildren(el("div", { class: "empty" }, q ? "Nothing found." : "No interviews at this stage.")); return; }
-      board.replaceChildren.apply(board, state.group === "client" ? byClient(list) : byStage(list, !q && !state.stage));
+      if (!list.length) { board.replaceChildren(el("div", { class: "empty" }, q ? "Nothing found." : "No interviews here.")); return; }
+      board.replaceChildren(state.group === "client" ? lanes(list) : kanban(list, true));
     }
     var content = [
       el("div", { class: "hero" },
@@ -129,7 +118,6 @@
           el("h1", null, "A great script", el("span", { text: "starts with a conversation." })),
           el("p", { text: "Every video in one place: where the interview is, where the script is, what is done." })),
         el("div", { class: "acts" }, el("a", { class: "btn gold", href: "#/new" }, icon("plus"), "Create interview"))),
-      pipe,
       el("div", { class: "listhead" }, el("h2", null, "Interviews", countB), seg, el("div", { class: "sp" }), remBtn,
         el("label", { class: "search" }, icon("search"), search),
         el("button", { class: "btn", type: "button", "aria-label": "Refresh", onclick: function () { route(); } }, icon("refresh"))),
@@ -138,7 +126,7 @@
         el("div", null, el("div", { class: "eyebrow", text: "Claude API · this month (UTC)" }), el("div", { class: "big", id: "usageBig", text: "…" }), el("div", { class: "sub", id: "usageSub", text: "Tokens used by interviews, presentations and handoffs." })),
         el("a", { class: "btn", href: "https://platform.claude.com/", target: "_blank", rel: "noopener" }, "Open Claude Console", icon("out")))];
     shell([["Studio", "#/"], ["Interviews"]], content, "i");
-    drawPipe(); drawSeg(); draw(); if (state.usage) fillUsage();
+    drawSeg(); draw(); if (state.usage) fillUsage();
   }
   function fillUsage() {
     var u = state.usage, n = document.getElementById("usageBig"); if (!n || !u) return;
@@ -146,16 +134,36 @@
     document.getElementById("usageSub").textContent = fmtNum(u.input) + " in · " + fmtNum(u.output) + " out · " + u.calls + " requests in " + u.month;
   }
   function byUpdated(x, y) { return String(y.updatedAt || y.createdAt || "").localeCompare(String(x.updatedAt || x.createdAt || "")); }
-  function byStage(list, showEmpty) {
-    return STAGE_ORDER.map(function (k) {
-      var rows = list.filter(function (b) { return stageOf(b) === k; }).sort(byUpdated);
-      if (!rows.length && !showEmpty) return null;
-      return el("section", { class: "grp-t" },
-        el("div", { class: "gh" }, el("span", { class: "chip stg " + STAGE[k][1] }, el("i"), STAGE[k][0]), el("span", { class: "count-badge", text: String(rows.length) }), el("span", { class: "gd", text: STAGE[k][2] })),
-        rows.length ? table(rows, "client") : el("div", { class: "gempty", text: "Nothing at this stage." }));
-    });
+  function inStage(list, k) { return list.filter(function (b) { return stageOf(b) === k; }).sort(byUpdated); }
+  // One card on the board. `showClient` puts the client name on it (off inside a client's own lane or page).
+  function kcard(b, showClient) {
+    var st = stageOf(b);
+    var who = showClient ? (b.client || "No client") : b.speaker;
+    var flags = [b.removed ? el("span", { class: "chip red", text: "Removed" }) : !b.active ? el("span", { class: "chip", text: "Closed" }) : null,
+      b.proof ? el("span", { class: "chip red", text: "Proof needed" }) : null,
+      b.stageManual ? el("span", { class: "chip", title: "The stage was set by hand on the interview page.", text: "Set by hand" }) : null].filter(Boolean);
+    var sc = b.script && b.script.url
+      ? el("a", { class: "sclink", href: b.script.url, target: "_blank", rel: "noopener", title: "Open the script" }, icon("book"), "Script · " + (SSTATUS[b.script.status] || SSTATUS.draft)[0])
+      : b.handoff ? el("span", { class: "kline" }, icon("book"), "Handoff ready") : null;
+    var card = el("div", { class: "kcard" + (b.removed ? " removed" : ""), onclick: function (e) { if (e.target.closest("a")) return; location.hash = "#/i/" + b.id; } },
+      el("a", { class: "kt", href: "#/i/" + b.id, text: b.title }),
+      who ? el("div", { class: "kwho", text: who }) : null,
+      b.answers ? el("div", { class: "kline" }, icon("chat"), plural(b.answers, "answer") + (st === "progress" && b.progress ? " · " + b.progress + "%" : "")) : null,
+      sc, flags.length ? el("div", { class: "kflags" }, flags) : null,
+      el("div", { class: "kdate", text: V.fmtDate(b.updatedAt || b.createdAt, "en") }));
+    return card;
   }
-  function byClient(list) {
+  function khead(k, n) { return el("div", { class: "kh", title: STAGE[k][2] }, el("span", { class: "kpill" }, el("i"), STAGE[k][0]), el("span", { class: "kn", text: String(n) })); }
+  // The board: five stage columns side by side, cards stacked in each.
+  function kanban(list, showClient) {
+    return el("div", { class: "kb-w" }, el("div", { class: "kb" }, STAGE_ORDER.map(function (k) {
+      var rows = inStage(list, k);
+      return el("section", { class: "kcol " + STAGE[k][1], "aria-label": STAGE[k][0] }, khead(k, rows.length),
+        el("div", { class: "kcards" }, rows.length ? rows.map(function (b) { return kcard(b, showClient); }) : el("div", { class: "kempty", text: "Empty" })));
+    })));
+  }
+  // The same board split into one lane per client. The stage headers sit once at the top.
+  function lanes(list) {
     var groups = {}, order = [];
     list.forEach(function (b) {
       var k = b.clientId || (b.client ? "name:" + b.client : "");
@@ -163,42 +171,18 @@
       groups[k].rows.push(b);
     });
     order.sort(function (x, y) { return !x ? 1 : !y ? -1 : groups[x].name.localeCompare(groups[y].name); });
-    return order.map(function (k) {
-      var g = groups[k], c = stageCounts(g.rows);
-      g.rows.sort(function (x, y) { return STAGE_ORDER.indexOf(stageOf(x)) - STAGE_ORDER.indexOf(stageOf(y)) || byUpdated(x, y); });
-      return el("section", { class: "grp-t" },
-        el("div", { class: "gh" }, g.id ? el("a", { class: "gname", href: "#/c/" + g.id, text: g.name }) : el("span", { class: "gname", text: g.name }),
-          el("span", { class: "count-badge", text: String(g.rows.length) }), stageBar(c), g.id ? el("a", { class: "btn link glink", href: "#/c/" + g.id }, "Open client", icon("right")) : null),
-        table(g.rows, "stage"));
-    });
-  }
-  // Small "2 answering · 1 script ready" line for a group of interviews.
-  function stageBar(c) {
-    return el("span", { class: "sbar" }, STAGE_ORDER.filter(function (k) { return c[k]; }).map(function (k) {
-      return el("span", { class: "sb " + STAGE[k][1] }, el("i"), c[k] + " " + STAGE[k][0].toLowerCase());
-    }));
-  }
-  // The interviews table. `second` picks the column next to the title: "client" (grouped by stage) or "stage" (grouped by client).
-  function table(rows, second) {
-    var go = function (b) { return function (e) { if (e.target.closest("a")) return; location.hash = "#/i/" + b.id; }; };
-    return el("div", { class: "tbl-w" }, el("table", { class: "tbl" },
-      el("thead", null, el("tr", null, el("th", { text: "Video" }), el("th", { text: second === "stage" ? "Stage" : "Client" }), el("th", { text: "Answers" }), el("th", { text: "Script" }), el("th", { class: "r", text: "Updated" }))),
-      el("tbody", null, rows.map(function (b) {
-        var st = stageOf(b);
-        var flags = [b.removed ? el("span", { class: "chip red", text: "Removed" }) : !b.active ? el("span", { class: "chip", text: "Closed" }) : null,
-          b.proof ? el("span", { class: "chip red", text: "Proof needed" }) : null,
-          b.stageManual ? el("span", { class: "chip", title: "The stage was set by hand on the interview page.", text: "Stage set by hand" }) : null];
-        var ans = !b.answers ? el("span", { class: "dim", text: "—" })
-          : el("span", null, plural(b.answers, "answer"), st === "progress" && b.progress ? el("span", { class: "dim", text: " · " + b.progress + "%" }) : null);
-        var sc = b.script && b.script.url
-          ? el("a", { class: "sclink", href: b.script.url, target: "_blank", rel: "noopener", title: "Open the script" }, (SFORMAT[b.script.format] || "Skeleton") + " · " + (SSTATUS[b.script.status] || SSTATUS.draft)[0], icon("out"))
-          : b.handoff ? el("span", { class: "dim", text: "Handoff ready" }) : el("span", { class: "dim", text: "—" });
-        return el("tr", { class: b.removed ? "removed" : "", onclick: go(b) },
-          el("td", { class: "tv" }, el("a", { href: "#/i/" + b.id, text: b.title }), el("div", { class: "sub" }, [b.speaker ? el("span", { text: b.speaker }) : null].concat(flags))),
-          el("td", null, second === "stage" ? stageChip(b) : (b.clientId ? el("a", { class: "cl", href: "#/c/" + b.clientId, text: b.client }) : el("span", { class: b.client ? "" : "dim", text: b.client || "No client" }))),
-          el("td", null, ans), el("td", null, sc),
-          el("td", { class: "r dim", text: V.fmtDate(b.updatedAt || b.createdAt, "en") }));
-      }))));
+    var all = stageCounts(list);
+    return el("div", { class: "kb-w" }, el("div", { class: "klanes" },
+      el("div", { class: "kb heads" }, STAGE_ORDER.map(function (k) { return el("div", { class: "kcol " + STAGE[k][1] }, khead(k, all[k])); })),
+      order.map(function (key) {
+        var g = groups[key];
+        return el("section", { class: "klane" },
+          el("div", { class: "klh" }, g.id ? el("a", { class: "gname", href: "#/c/" + g.id, text: g.name }) : el("span", { class: "gname", text: g.name }),
+            el("span", { class: "count-badge", text: String(g.rows.length) }), g.id ? el("a", { class: "btn link glink", href: "#/c/" + g.id }, "Open client", icon("right")) : null),
+          el("div", { class: "kb" }, STAGE_ORDER.map(function (k) {
+            return el("div", { class: "kcol " + STAGE[k][1], "aria-label": STAGE[k][0] }, el("div", { class: "kcards" }, inStage(g.rows, k).map(function (b) { return kcard(b, false); })));
+          })));
+      })));
   }
 
   /* ---------- create / edit ---------- */
@@ -580,7 +564,6 @@
     var c = (await api("/api/admin?op=client&id=" + id)).client;
     await loadAll();
     var rows = clientBriefs(id).sort(function (x, y) { return STAGE_ORDER.indexOf(stageOf(x)) - STAGE_ORDER.indexOf(stageOf(y)) || byUpdated(x, y); });
-    var cnt = stageCounts(rows);
     var facts = (c.facts || []).map(function (f) { return Object.assign({}, f); });
     var list = el("div");
     var msg = el("span", { class: "hint" });
@@ -615,10 +598,13 @@
     shell([["Studio", "#/"], ["Clients", "#/clients"], [c.name]], [
       el("div", { class: "dhead" }, el("div", null, el("div", { class: "eyebrow", text: "Client" }), el("h1", { text: c.name }),
         el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, el("span", { class: "chip", text: plural(rows.length, "interview") }), el("span", { class: "chip", text: plural(facts.length, "saved answer") }))),
-        el("div", { class: "acts" }, el("a", { class: "btn sm gold", href: "#/new" }, icon("plus"), "New interview"))),
-      el("div", { class: "pipe static" }, STAGE_ORDER.map(function (k) { return el("div", { class: "pcell " + STAGE[k][1] + (cnt[k] ? "" : " zero"), title: STAGE[k][2] }, el("span", { class: "pk" }, el("i"), STAGE[k][0]), el("span", { class: "pv", text: pad(cnt[k]) })); })),
-      el("div", { class: "sect tsect" }, el("div", { class: "h" }, el("h2", { text: "Videos" })),
-        rows.length ? table(rows, "stage") : el("p", { class: "muted", text: "No interviews for this client yet." })),
+        el("div", { class: "acts" }, el("a", { class: "btn sm gold", href: "#/new" }, icon("plus"), "New interview"),
+          el("button", { class: "btn sm danger", type: "button", onclick: async function () {
+            if (!confirm("Remove " + c.name + " and " + plural(rows.length, "interview") + " from the dashboard? Nothing is deleted: restore an interview under Show removed and the client comes back.")) return;
+            try { await post({ op: "client-remove", id: id }); state.clients = []; V.toast("Client removed"); location.hash = "#/clients"; }
+            catch (e) { V.toast("Could not remove: " + e.message); }
+          } }, "Remove client"))),
+      el("div", { class: "kclient" }, el("div", { class: "listhead" }, el("h2", null, "Videos", el("span", { class: "count-badge", text: String(rows.length) }))), kanban(rows, false)),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Public sources" })),
         el("p", { class: "muted", style: "margin-top:0", text: "Their website or portfolio. We read it and save clients, channels and results as facts, so interviews never ask for what is already public." }),
         el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, urlIn, pubBtn, pubMsg)),

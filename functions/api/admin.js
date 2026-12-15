@@ -175,7 +175,7 @@ export async function onRequest({ request, env }) {
         for (const k of await db.list("brief:")) { const b = await db.getJSON(k); if (b && !b.removed) briefs.push(b); }
         const out = [];
         for (const k of keys) {
-          const c = await db.getJSON(k); if (!c) continue; const id = k.slice(7);
+          const c = await db.getJSON(k); if (!c || c.removed) continue; const id = k.slice(7);
           out.push({ id, name: c.name, facts: (c.facts || []).length, interviews: briefs.filter((b) => b.clientId === id).length, updatedAt: c.updatedAt || c.createdAt });
         }
         out.sort((x, y) => String(x.name).localeCompare(String(y.name)));
@@ -211,7 +211,9 @@ export async function onRequest({ request, env }) {
       if (body.op === "remove" || body.op === "restore") {
         const id = String(body.id || ""); const b = await db.getJSON("brief:" + id); if (!b) return json(404, { error: "not_found" });
         b.removed = body.op === "remove"; if (b.removed) b.active = false; b.updatedAt = new Date().toISOString();
-        await db.setJSON("brief:" + id, b); return json(200, { ok: true });
+        await db.setJSON("brief:" + id, b);
+        if (!b.removed && b.clientId) { const c = await db.getJSON("client:" + b.clientId); if (c && c.removed) { delete c.removed; await db.setJSON("client:" + b.clientId, c); } }
+        return json(200, { ok: true });
       }
       if (body.op === "present") {
         // Draft a pre-interview presentation from the brief (not saved until the studio saves it).
@@ -284,6 +286,18 @@ export async function onRequest({ request, env }) {
         if (!/^https?:\/\/[^\s/]+\.[^\s]+/i.test(url)) return json(400, { error: "bad_url" });
         const r = await publicFacts(env, db, id, url);
         return json(200, { ok: true, added: r.added, client: { id, ...r.client } });
+      }
+      if (body.op === "client-remove") {
+        // Soft removal: the client and its interviews leave the dashboard, nothing is deleted. Restoring an interview brings the client back.
+        const id = String(body.id || ""); if (!validId(id)) return json(400, { error: "bad_id" });
+        const c = await db.getJSON("client:" + id); if (!c) return json(404, { error: "not_found" });
+        const now = new Date().toISOString(); let interviews = 0;
+        for (const k of await db.list("brief:")) {
+          const b = await db.getJSON(k); if (!b || b.clientId !== id || b.removed) continue;
+          b.removed = true; b.active = false; b.updatedAt = now; await db.setJSON(k, b); interviews++;
+        }
+        c.removed = true; c.updatedAt = now; await db.setJSON("client:" + id, c);
+        return json(200, { ok: true, interviews });
       }
       if (body.op === "client-save") {
         const id = String(body.id || ""); if (!validId(id)) return json(400, { error: "bad_id" });
