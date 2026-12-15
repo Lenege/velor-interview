@@ -12,23 +12,37 @@ function sessionStatus(sess) {
   return answersOf(sess) ? "progress" : "waiting";
 }
 
+// One pipeline stage per interview. Order: no answers -> answering -> interview completed -> script ready -> video done.
+// The stage follows the answers and the linked script's status; brief.stage overrides it when set by hand.
+const STAGES = ["waiting", "progress", "answered", "script", "video"];
+function autoStage(b, c) {
+  const sc = b.script && b.script.status;
+  if (sc === "recorded" || sc === "published") return "video";
+  if (sc === "ready") return "script";
+  return c.done ? "answered" : c.progress ? "progress" : "waiting";
+}
+
 async function briefSummary(db, id, b) {
   const keys = await db.list(`session:${id}:`);
-  let answers = 0, progress = 0, done = 0, script = 0, proof = 0, last = b.updatedAt || b.createdAt || "";
+  let answers = 0, progress = 0, done = 0, script = 0, proof = 0, pct = 0, last = b.updatedAt || b.createdAt || "";
   for (const k of keys) {
     const s = await db.getJSON(k); if (!s) continue;
-    answers += answersOf(s);
+    const n = answersOf(s); answers += n;
     const st = sessionStatus(s);
     if (st === "progress") progress++; if (st === "done" || st === "script" || st === "proof") done++; if (st === "script") script++; if (st === "proof") proof++;
+    pct = Math.max(pct, s.status === "done" ? 100 : n ? Math.min(99, Number(s.progress) || 0) : 0);
     if (String(s.updatedAt || "") > String(last)) last = s.updatedAt;
   }
   const status = script ? "script" : proof ? "proof" : done ? "done" : progress ? "progress" : "waiting";
+  const stageAuto = autoStage(b, { done, progress });
+  const manual = STAGES.includes(b.stage);
   return {
     id, title: b.title, lang: b.lang, active: b.active !== false, removed: !!b.removed,
     speaker: b.speaker || "", client: b.client || "", clientId: b.clientId || "",
     summary: (b.presentation && b.presentation.concept && b.presentation.concept.summary) || b.intro || "",
     hasPresentation: !!b.presentation, sections: Array.isArray(b.outline) ? b.outline.length : 0, script: b.script || null, createdAt: b.createdAt, updatedAt: last,
     sessions: keys.length, answers, status,
+    stage: manual ? b.stage : stageAuto, stageAuto, stageManual: manual, progress: pct, handoff: script > 0, proof: proof > 0,
   };
 }
 
@@ -117,6 +131,7 @@ async function applyBriefFields(db, b, body) {
     }
   }
   if (body.script !== undefined) b.script = cleanScript(body.script, b.script);
+  if (body.stage !== undefined) { if (STAGES.includes(body.stage)) b.stage = body.stage; else delete b.stage; }
   if (body.plan !== undefined) b.plan = cleanPlan(body.plan, b.plan);
   if (body.outline !== undefined) b.outline = cleanOutline(body.outline);
   if (!b.context && b.plan) b.context = b.plan.text; // a short plan is enough to create an interview

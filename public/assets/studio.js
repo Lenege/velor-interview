@@ -4,11 +4,18 @@
   var el = V.el, icon = V.icon;
   var app = document.getElementById("app");
   var key = V.lsGet("velor-admin") || "";
-  var state = { briefs: [], clients: [], ai: null, usage: null, showRemoved: false, q: "" };
+  var state = { briefs: [], clients: [], ai: null, usage: null, showRemoved: false, q: "", group: V.lsGet("velor-group") === "client" ? "client" : "stage", stage: "" };
   var SFORMAT = { skeleton: "Skeleton", word: "Word-for-word" };
   var SSTATUS = { draft: ["Draft", ""], review: ["In review", "gold"], ready: ["Ready to record", "green"], recorded: ["Recorded", "green"], published: ["Published", "green"] };
   function scriptChip(sc) { if (!sc || !sc.url) return null; var s2 = SSTATUS[sc.status] || SSTATUS.draft; return el("span", { class: "chip " + s2[1], text: "Script · " + (SFORMAT[sc.format] || "Skeleton") + " · " + s2[0] }); }
-  var STATUS = { waiting: ["Waiting for answers", ""], progress: ["In progress", "gold"], done: ["Completed", "green"], script: ["Script ready", "green"], proof: ["Proof needed", "red"] };
+  var STATUS = { waiting: ["Waiting for answers", ""], progress: ["In progress", "gold"], done: ["Completed", "green"], script: ["Handoff ready", "green"], proof: ["Proof needed", "red"] };
+  // The pipeline: every interview sits at exactly one stage.
+  var STAGE_ORDER = ["waiting", "progress", "answered", "script", "video"];
+  var STAGE = { waiting: ["No answers yet", "s0", "Link sent, the speaker has not started."], progress: ["Answering", "s1", "The speaker is in the middle of the interview."],
+    answered: ["Interview completed", "s2", "All answers are in. The script is next."], script: ["Script ready", "s3", "The script is ready to record."], video: ["Video done", "s4", "Recorded or published."] };
+  function stageOf(b) { return STAGE[b.stage] ? b.stage : "waiting"; }
+  function stageChip(b) { var k = stageOf(b); return el("span", { class: "chip stg " + STAGE[k][1] }, el("i"), STAGE[k][0]); }
+  function stageCounts(list) { var c = {}; STAGE_ORDER.forEach(function (k) { c[k] = 0; }); list.forEach(function (b) { c[stageOf(b)]++; }); return c; }
 
   function api(path, opts) {
     opts = opts || {}; opts.headers = Object.assign({ "Content-Type": "application/json", "x-admin-key": key }, opts.headers || {});
@@ -36,7 +43,7 @@
   function shell(crumbs, content, navOn) {
     var nav = el("nav", { class: "nav" },
       el("a", { href: "#/", class: navOn === "i" ? "on" : "" }, icon("chat"), "Interviews", el("span", { class: "n", text: String(state.briefs.filter(function (b) { return !b.removed; }).length || "") })),
-      el("a", { href: "#/clients", class: navOn === "c" ? "on" : "" }, icon("users"), "Knowledge base", el("span", { class: "n", text: String(state.clients.length || "") })),
+      el("a", { href: "#/clients", class: navOn === "c" ? "on" : "" }, icon("users"), "Clients", el("span", { class: "n", text: String(state.clients.length || "") })),
       el("a", { href: "#/new", class: navOn === "n" ? "on" : "" }, icon("plus"), "New interview"));
     var side = el("aside", { class: "side" },
       el("a", { class: "logo", href: "#/", style: "text-decoration:none" }, el("img", { src: "/assets/velor-logo.png", alt: "Velor" }), el("span", { class: "eyebrow", text: "Interview Studio" })),
@@ -80,56 +87,118 @@
   }
   window.addEventListener("hashchange", route);
 
-  /* ---------- home ---------- */
+  /* ---------- home: the pipeline, grouped by stage or by client ---------- */
   async function home() {
     await loadAll();
     if (!state.usage) api("/api/admin?op=usage").then(function (u) { state.usage = u; var n = document.getElementById("usageBig"); if (n) fillUsage(); }).catch(function () {});
     var live = state.briefs.filter(function (b) { return !b.removed; });
-    var stat = function (k, v) { return el("div", { class: "stat" }, el("div", { class: "k", text: k }), el("div", { class: "v", text: pad(v) })); };
-    var grid = el("div", { class: "cards" });
-    var search = el("input", { type: "search", placeholder: "Search interviews…", value: state.q, oninput: function () { state.q = search.value; drawCards(); } });
-    var remBtn = el("button", { class: "btn", type: "button", onclick: function () { state.showRemoved = !state.showRemoved; remBtn.textContent = state.showRemoved ? "Hide removed interviews" : "Show removed interviews"; drawCards(); } }, state.showRemoved ? "Hide removed interviews" : "Show removed interviews");
+    var counts = stageCounts(live);
+    var board = el("div");
+    var search = el("input", { type: "search", placeholder: "Search interviews…", value: state.q, oninput: function () { state.q = search.value; draw(); } });
+    var remBtn = el("button", { class: "btn", type: "button", onclick: function () { state.showRemoved = !state.showRemoved; remBtn.textContent = state.showRemoved ? "Hide removed" : "Show removed"; draw(); } }, state.showRemoved ? "Hide removed" : "Show removed");
     var countB = el("span", { class: "count-badge" });
-    function drawCards() {
+    var pipe = el("div", { class: "pipe", role: "group", "aria-label": "Filter by stage" });
+    function drawPipe() {
+      var cell = function (k, label, n, cls, hint) {
+        return el("button", { class: "pcell " + cls + (state.stage === k ? " on" : ""), type: "button", title: hint || "", "aria-pressed": state.stage === k ? "true" : "false",
+          onclick: function () { state.stage = state.stage === k ? "" : k; drawPipe(); draw(); } },
+          el("span", { class: "pk" }, cls ? el("i") : null, label), el("span", { class: "pv", text: pad(n) }));
+      };
+      pipe.replaceChildren.apply(pipe, [cell("", "All interviews", live.length, "")].concat(STAGE_ORDER.map(function (k) { return cell(k, STAGE[k][0], counts[k], STAGE[k][1], STAGE[k][2]); })));
+    }
+    var seg = el("div", { class: "seg", role: "group", "aria-label": "Group interviews" });
+    function drawSeg() {
+      seg.replaceChildren.apply(seg, [["stage", "By stage"], ["client", "By client"]].map(function (g) {
+        return el("button", { type: "button", class: state.group === g[0] ? "on" : "", "aria-pressed": state.group === g[0] ? "true" : "false",
+          onclick: function () { state.group = g[0]; V.lsSet("velor-group", g[0]); drawSeg(); draw(); } }, g[1]);
+      }));
+    }
+    function draw() {
       var q = state.q.trim().toLowerCase();
-      var list = state.briefs.filter(function (b) { return (state.showRemoved || !b.removed) && (!q || [b.title, b.client, b.speaker, b.summary].join(" ").toLowerCase().indexOf(q) >= 0); });
+      var list = state.briefs.filter(function (b) {
+        return (state.showRemoved || !b.removed) && (!state.stage || stageOf(b) === state.stage) && (!q || [b.title, b.client, b.speaker, b.summary].join(" ").toLowerCase().indexOf(q) >= 0);
+      });
       countB.textContent = String(list.length);
-      grid.replaceChildren.apply(grid, list.length ? list.map(card) : [el("div", { class: "empty", style: "grid-column:1/-1" }, q ? "Nothing found." : "No interviews yet. Create the first one.")]);
+      if (!state.briefs.length) { board.replaceChildren(el("div", { class: "empty" }, "No interviews yet. Create the first one.")); return; }
+      if (!list.length) { board.replaceChildren(el("div", { class: "empty" }, q ? "Nothing found." : "No interviews at this stage.")); return; }
+      board.replaceChildren.apply(board, state.group === "client" ? byClient(list) : byStage(list, !q && !state.stage));
     }
     var content = [
       el("div", { class: "hero" },
         el("div", null, el("div", { class: "eyebrow", text: "From idea to expertise" }),
           el("h1", null, "A great script", el("span", { text: "starts with a conversation." })),
-          el("p", { text: "Everything your speaker needs, and everything you need to hear." })),
+          el("p", { text: "Every video in one place: where the interview is, where the script is, what is done." })),
         el("div", { class: "acts" }, el("a", { class: "btn gold", href: "#/new" }, icon("plus"), "Create interview"))),
-      el("div", { class: "stats" },
-        stat("Total interviews", live.length),
-        stat("In progress", live.filter(function (b) { return b.status === "progress"; }).length),
-        stat("Completed", live.filter(function (b) { return b.status === "done" || b.status === "script" || b.status === "proof"; }).length),
-        el("div", { class: "stat tipc" }, icon("book"), el("div", null, "One question at a time.", el("br"), "Each question follows the answer. Known answers are never asked twice."))),
-      el("div", { class: "usage" },
-        el("div", null, el("div", { class: "eyebrow", text: "Claude API · this month (UTC)" }), el("div", { class: "big", id: "usageBig", text: "…" }), el("div", { class: "sub", id: "usageSub", text: "Tokens used by interviews, presentations and handoffs." })),
-        el("a", { class: "btn", href: "https://platform.claude.com/", target: "_blank", rel: "noopener" }, "Open Claude Console", icon("out"))),
-      el("div", { class: "listhead" }, el("h2", null, "Your interviews", countB), el("div", { class: "sp" }), remBtn,
+      pipe,
+      el("div", { class: "listhead" }, el("h2", null, "Interviews", countB), seg, el("div", { class: "sp" }), remBtn,
         el("label", { class: "search" }, icon("search"), search),
         el("button", { class: "btn", type: "button", "aria-label": "Refresh", onclick: function () { route(); } }, icon("refresh"))),
-      grid];
+      board,
+      el("div", { class: "usage" },
+        el("div", null, el("div", { class: "eyebrow", text: "Claude API · this month (UTC)" }), el("div", { class: "big", id: "usageBig", text: "…" }), el("div", { class: "sub", id: "usageSub", text: "Tokens used by interviews, presentations and handoffs." })),
+        el("a", { class: "btn", href: "https://platform.claude.com/", target: "_blank", rel: "noopener" }, "Open Claude Console", icon("out")))];
     shell([["Studio", "#/"], ["Interviews"]], content, "i");
-    drawCards(); if (state.usage) fillUsage();
+    drawPipe(); drawSeg(); draw(); if (state.usage) fillUsage();
   }
   function fillUsage() {
     var u = state.usage, n = document.getElementById("usageBig"); if (!n || !u) return;
     n.textContent = fmtNum(u.input + u.output) + " tokens";
     document.getElementById("usageSub").textContent = fmtNum(u.input) + " in · " + fmtNum(u.output) + " out · " + u.calls + " requests in " + u.month;
   }
-  function card(b) {
-    var st = STATUS[b.status] || STATUS.waiting;
-    return el("a", { class: "icard" + (b.removed ? " removed" : ""), href: "#/i/" + b.id },
-      el("div", { class: "cl", text: b.client || b.speaker || "No client" }),
-      el("div", { class: "st" }, el("span", { class: "chip " + st[1], text: b.removed ? "Removed" : !b.active ? "Closed" : st[0] }), b.hasPresentation ? null : el("span", { class: "chip", style: "margin-left:8px", text: "No presentation" }), b.sections ? el("span", { class: "chip", style: "margin-left:8px", text: plural(b.sections, "section") }) : null),
-      b.script ? el("div", { class: "st", style: "margin-top:8px" }, scriptChip(b.script)) : null,
-      el("h3", { text: b.title }), el("p", { text: b.summary || (b.speaker ? "Interview with " + b.speaker : "") }),
-      el("div", { class: "ft" }, icon("chat"), el("span", { text: plural(b.answers, "answer") }), el("span", { class: "sp" }), el("span", { text: V.fmtDate(b.updatedAt || b.createdAt, "en") }), icon("out")));
+  function byUpdated(x, y) { return String(y.updatedAt || y.createdAt || "").localeCompare(String(x.updatedAt || x.createdAt || "")); }
+  function byStage(list, showEmpty) {
+    return STAGE_ORDER.map(function (k) {
+      var rows = list.filter(function (b) { return stageOf(b) === k; }).sort(byUpdated);
+      if (!rows.length && !showEmpty) return null;
+      return el("section", { class: "grp-t" },
+        el("div", { class: "gh" }, el("span", { class: "chip stg " + STAGE[k][1] }, el("i"), STAGE[k][0]), el("span", { class: "count-badge", text: String(rows.length) }), el("span", { class: "gd", text: STAGE[k][2] })),
+        rows.length ? table(rows, "client") : el("div", { class: "gempty", text: "Nothing at this stage." }));
+    });
+  }
+  function byClient(list) {
+    var groups = {}, order = [];
+    list.forEach(function (b) {
+      var k = b.clientId || (b.client ? "name:" + b.client : "");
+      if (!groups[k]) { groups[k] = { id: b.clientId || "", name: b.client || "No client", rows: [] }; order.push(k); }
+      groups[k].rows.push(b);
+    });
+    order.sort(function (x, y) { return !x ? 1 : !y ? -1 : groups[x].name.localeCompare(groups[y].name); });
+    return order.map(function (k) {
+      var g = groups[k], c = stageCounts(g.rows);
+      g.rows.sort(function (x, y) { return STAGE_ORDER.indexOf(stageOf(x)) - STAGE_ORDER.indexOf(stageOf(y)) || byUpdated(x, y); });
+      return el("section", { class: "grp-t" },
+        el("div", { class: "gh" }, g.id ? el("a", { class: "gname", href: "#/c/" + g.id, text: g.name }) : el("span", { class: "gname", text: g.name }),
+          el("span", { class: "count-badge", text: String(g.rows.length) }), stageBar(c), g.id ? el("a", { class: "btn link glink", href: "#/c/" + g.id }, "Open client", icon("right")) : null),
+        table(g.rows, "stage"));
+    });
+  }
+  // Small "2 answering · 1 script ready" line for a group of interviews.
+  function stageBar(c) {
+    return el("span", { class: "sbar" }, STAGE_ORDER.filter(function (k) { return c[k]; }).map(function (k) {
+      return el("span", { class: "sb " + STAGE[k][1] }, el("i"), c[k] + " " + STAGE[k][0].toLowerCase());
+    }));
+  }
+  // The interviews table. `second` picks the column next to the title: "client" (grouped by stage) or "stage" (grouped by client).
+  function table(rows, second) {
+    var go = function (b) { return function (e) { if (e.target.closest("a")) return; location.hash = "#/i/" + b.id; }; };
+    return el("div", { class: "tbl-w" }, el("table", { class: "tbl" },
+      el("thead", null, el("tr", null, el("th", { text: "Video" }), el("th", { text: second === "stage" ? "Stage" : "Client" }), el("th", { text: "Answers" }), el("th", { text: "Script" }), el("th", { class: "r", text: "Updated" }))),
+      el("tbody", null, rows.map(function (b) {
+        var st = stageOf(b);
+        var flags = [b.removed ? el("span", { class: "chip red", text: "Removed" }) : !b.active ? el("span", { class: "chip", text: "Closed" }) : null,
+          b.proof ? el("span", { class: "chip red", text: "Proof needed" }) : null,
+          b.stageManual ? el("span", { class: "chip", title: "The stage was set by hand on the interview page.", text: "Stage set by hand" }) : null];
+        var ans = !b.answers ? el("span", { class: "dim", text: "—" })
+          : el("span", null, plural(b.answers, "answer"), st === "progress" && b.progress ? el("span", { class: "dim", text: " · " + b.progress + "%" }) : null);
+        var sc = b.script && b.script.url
+          ? el("a", { class: "sclink", href: b.script.url, target: "_blank", rel: "noopener", title: "Open the script" }, (SFORMAT[b.script.format] || "Skeleton") + " · " + (SSTATUS[b.script.status] || SSTATUS.draft)[0], icon("out"))
+          : b.handoff ? el("span", { class: "dim", text: "Handoff ready" }) : el("span", { class: "dim", text: "—" });
+        return el("tr", { class: b.removed ? "removed" : "", onclick: go(b) },
+          el("td", { class: "tv" }, el("a", { href: "#/i/" + b.id, text: b.title }), el("div", { class: "sub" }, [b.speaker ? el("span", { text: b.speaker }) : null].concat(flags))),
+          el("td", null, second === "stage" ? stageChip(b) : (b.clientId ? el("a", { class: "cl", href: "#/c/" + b.clientId, text: b.client }) : el("span", { class: b.client ? "" : "dim", text: b.client || "No client" }))),
+          el("td", null, ans), el("td", null, sc),
+          el("td", { class: "r dim", text: V.fmtDate(b.updatedAt || b.createdAt, "en") }));
+      }))));
   }
 
   /* ---------- create / edit ---------- */
@@ -223,6 +292,14 @@
     var rem = el("button", { class: "btn sm danger", type: "button", onclick: async function () {
       if (!b.removed && !confirm("Remove this interview? The link stops working. You can restore it later.")) return;
       await post({ op: b.removed ? "restore" : "remove", id: id }); route(); } }, b.removed ? "Restore" : "Remove");
+    var stageSel = el("select", { class: "in stage-sel", "aria-label": "Stage" },
+      [el("option", { value: "", text: "Stage: automatic" })].concat(STAGE_ORDER.map(function (k) { return el("option", { value: k, text: "Set: " + STAGE[k][0] }); })));
+    stageSel.value = sm.stageManual ? sm.stage : "";
+    stageSel.title = "Automatic follows the answers and the script status (now: " + STAGE[STAGE[sm.stageAuto] ? sm.stageAuto : "waiting"][0] + "). Pick a stage to set it by hand.";
+    stageSel.onchange = async function () {
+      try { await post({ op: "update", id: id, stage: stageSel.value }); V.toast(stageSel.value ? "Stage set by hand" : "Stage is automatic again"); route(); }
+      catch (e) { V.toast("Could not update: " + e.message); }
+    };
     var presBox = el("div");
     var sessBox = el("div", null, el("p", { class: "muted", text: "Loading responses…" }));
     var content = [
@@ -230,7 +307,7 @@
         el("div", { style: "min-width:0;flex:1" },
           el("div", { class: "eyebrow", text: [b.client, b.speaker].filter(Boolean).join(" · ") || "Interview" }),
           el("h1", { text: b.title }),
-          el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, el("span", { class: "chip " + st[1], text: st[0] }),
+          el("div", { style: "display:flex;gap:8px;flex-wrap:wrap;align-items:center" }, stageChip(sm), stageSel, sm.status === "proof" || sm.status === "script" ? el("span", { class: "chip " + st[1], text: st[0] }) : null,
             b.active === false ? el("span", { class: "chip red", text: "Closed" }) : null, b.removed ? el("span", { class: "chip red", text: "Removed" }) : null,
             el("span", { class: "chip", text: plural(sm.answers, "answer") + " · " + plural(sm.sessions, "session") }), b.outline && b.outline.length ? el("span", { class: "chip gold", text: plural(b.outline.length, "section") }) : null, el("span", { class: "chip", text: b.lang === "en" ? "English" : "Русский" })),
           el("div", { class: "linkbox" }, el("code", { text: link }),
@@ -242,7 +319,7 @@
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Pre-interview presentation" })),
         el("p", { class: "muted", style: "margin-top:0", text: "The client reads these slides before the interview starts: the concept, the reference, a first hook draft, CTAs and what we need from them. The interviewer uses them as the agenda." }), presBox),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Responses" }),
-        b.clientId ? el("a", { class: "btn sm", href: "#/c/" + b.clientId }, icon("users"), "Knowledge base: " + b.client) : el("span", { class: "hint", text: "Add a client in Edit details to build a knowledge base." })), sessBox)];
+        b.clientId ? el("a", { class: "btn sm", href: "#/c/" + b.clientId }, icon("users"), "Client: " + b.client) : el("span", { class: "hint", text: "Add a client in Edit details to build a knowledge base." })), sessBox)];
     shell([["Studio", "#/"], ["Interviews", "#/"], [b.title]], content, "i");
     drawPresentation(presBox, b);
     loadSessions(sessBox, b);
@@ -482,23 +559,28 @@
     }));
   }
 
-  /* ---------- knowledge base ---------- */
+  /* ---------- clients: each client's pipeline and knowledge base ---------- */
+  function clientBriefs(id) { return state.briefs.filter(function (b) { return b.clientId === id && !b.removed; }); }
   async function clientsView() {
     await loadAll();
     var grid = el("div", { class: "cards" }, state.clients.length ? state.clients.map(function (c) {
-      return el("a", { class: "icard", href: "#/c/" + c.id, style: "min-height:0" },
+      var rows = clientBriefs(c.id), cnt = stageCounts(rows);
+      return el("a", { class: "icard ccard", href: "#/c/" + c.id, style: "min-height:0" },
         el("div", { class: "cl", text: "Client" }), el("h3", { text: c.name, style: "margin-top:10px" }),
-        el("p", { text: c.facts ? c.facts + " saved answers. The interviewer will not ask these again." : "No saved answers yet." }),
-        el("div", { class: "ft" }, icon("chat"), el("span", { text: plural(c.interviews, "interview") }), el("span", { class: "sp" }), icon("out")));
+        rows.length ? el("div", { class: "cstages" }, STAGE_ORDER.map(function (k) { return el("div", { class: "cs " + STAGE[k][1] + (cnt[k] ? "" : " zero") }, el("b", { text: String(cnt[k]) }), el("span", { text: STAGE[k][0] })); }))
+          : el("p", { text: "No interviews yet." }),
+        el("div", { class: "ft" }, icon("chat"), el("span", { text: plural(rows.length, "interview") }), el("span", { text: "·" }), el("span", { text: plural(c.facts || 0, "saved answer") }), el("span", { class: "sp" }), icon("out")));
     }) : el("div", { class: "empty", style: "grid-column:1/-1", text: "Clients appear here when you add a client to an interview." }));
-    shell([["Studio", "#/"], ["Knowledge base"]], [
-      el("div", { class: "dhead" }, el("div", null, el("div", { class: "eyebrow", text: "Knowledge base" }), el("h1", { text: "What clients already told us" }),
-        el("p", { class: "muted", style: "margin:0;max-width:760px", text: "After every finished interview the answers are saved here per client. In the next interview the AI sees them and skips questions that are already answered." }))),
+    shell([["Studio", "#/"], ["Clients"]], [
+      el("div", { class: "dhead" }, el("div", null, el("div", { class: "eyebrow", text: "Clients" }), el("h1", { text: "Each client's videos and what they already told us" }),
+        el("p", { class: "muted", style: "margin:0;max-width:760px", text: "Open a client to see every video by stage and the answers saved from finished interviews. The interviewer never asks a saved answer twice." }))),
       grid], "c");
   }
   async function clientView(id) {
     var c = (await api("/api/admin?op=client&id=" + id)).client;
-    if (!state.clients.length) await loadAll();
+    await loadAll();
+    var rows = clientBriefs(id).sort(function (x, y) { return STAGE_ORDER.indexOf(stageOf(x)) - STAGE_ORDER.indexOf(stageOf(y)) || byUpdated(x, y); });
+    var cnt = stageCounts(rows);
     var facts = (c.facts || []).map(function (f) { return Object.assign({}, f); });
     var list = el("div");
     var msg = el("span", { class: "hint" });
@@ -530,10 +612,13 @@
       catch (e) { msg.textContent = "Could not save: " + e.message; }
       saveBtn.disabled = false;
     } }, "Save changes");
-    shell([["Studio", "#/"], ["Knowledge base", "#/clients"], [c.name]], [
+    shell([["Studio", "#/"], ["Clients", "#/clients"], [c.name]], [
       el("div", { class: "dhead" }, el("div", null, el("div", { class: "eyebrow", text: "Client" }), el("h1", { text: c.name }),
-        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, el("span", { class: "chip", text: facts.length + " saved answers" }),
-          (c.interviews || []).map(function (x) { return el("a", { class: "chip", href: "#/i/" + x.id, style: "text-decoration:none", text: x.title }); })))),
+        el("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, el("span", { class: "chip", text: plural(rows.length, "interview") }), el("span", { class: "chip", text: plural(facts.length, "saved answer") }))),
+        el("div", { class: "acts" }, el("a", { class: "btn sm gold", href: "#/new" }, icon("plus"), "New interview"))),
+      el("div", { class: "pipe static" }, STAGE_ORDER.map(function (k) { return el("div", { class: "pcell " + STAGE[k][1] + (cnt[k] ? "" : " zero"), title: STAGE[k][2] }, el("span", { class: "pk" }, el("i"), STAGE[k][0]), el("span", { class: "pv", text: pad(cnt[k]) })); })),
+      el("div", { class: "sect tsect" }, el("div", { class: "h" }, el("h2", { text: "Videos" })),
+        rows.length ? table(rows, "stage") : el("p", { class: "muted", text: "No interviews for this client yet." })),
       el("div", { class: "sect" }, el("div", { class: "h" }, el("h2", { text: "Public sources" })),
         el("p", { class: "muted", style: "margin-top:0", text: "Their website or portfolio. We read it and save clients, channels and results as facts, so interviews never ask for what is already public." }),
         el("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, urlIn, pubBtn, pubMsg)),
