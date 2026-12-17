@@ -18,7 +18,7 @@
   function stageCounts(list) { var c = {}; STAGE_ORDER.forEach(function (k) { c[k] = 0; }); list.forEach(function (b) { c[stageOf(b)]++; }); return c; }
 
   function api(path, opts) {
-    opts = opts || {}; opts.headers = Object.assign({ "Content-Type": "application/json", "x-admin-key": key }, opts.headers || {});
+    opts = opts || {}; opts.headers = Object.assign({ "Content-Type": "application/json", "x-admin-key": encodeURIComponent(key) }, opts.headers || {});
     return V.api(path, opts).catch(function (e) { if (e.status === 401) { V.lsSet("velor-admin", ""); key = ""; login(); } throw e; });
   }
   var post = function (body) { return api("/api/admin", { method: "POST", body: JSON.stringify(body) }); };
@@ -29,7 +29,7 @@
     var pw = el("input", { class: "in", type: "password", id: "pw", autocomplete: "current-password" });
     var msg = el("p", { class: "hint", text: err || "" });
     var go = async function () {
-      key = pw.value; try { await V.api("/api/admin?op=ping", { headers: { "x-admin-key": key } }); V.lsSet("velor-admin", key); route(); }
+      key = pw.value.trim(); try { await V.api("/api/admin?op=ping", { headers: { "x-admin-key": encodeURIComponent(key) } }); V.lsSet("velor-admin", key); route(); }
       catch (e) { msg.textContent = e.status === 401 ? "Wrong password." : "Could not sign in: " + e.message; }
     };
     pw.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
